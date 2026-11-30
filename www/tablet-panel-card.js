@@ -285,6 +285,9 @@ class TabletPanelCard extends HTMLElement {
     const vps = this._state(this._config.vps_entity);
     // mdi:circle is the placeholder icon, to swap for a real one.
     if (vps?.state === 'on') items.push(['mdi:circle', 'Server', String(vps.attributes.detail || 'problem').trim()]);
+    // The bedroom purifier on but not running, or its filter due.
+    const purifier = this._state(this._config.purifier?.attention_entity);
+    if (purifier?.state === 'on') items.push(['mdi:air-purifier', 'Purifier', String(purifier.attributes.detail || 'needs a look').trim()]);
     if (!items.length) return '';
     return items.map(([name, title, detail]) => `<div class="alert" role="status">
       ${icon(name)}<strong>${esc(title)}</strong><span>${esc(detail)}</span></div>`).join('');

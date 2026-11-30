@@ -44,6 +44,42 @@
 # At night, with the air still at 10 or more and the night automation on, a
 # finished timer hands the purifier over to the automation instead of
 # switching it off; the automation then stops it when the air clears.
+#
+# BEFORE BED (21:30)
+# If the bedroom's PM2.5 has averaged 5 or more over the last two hours, it
+# runs for 30 minutes, so the air is clean and the purifier quiet by 22:00. It
+# is part of "Auto at night": off when the night automation is off.
+#
+# WITH THE VACUUM
+# automation.bedroom_purifier_with_the_vacuum starts it when the robot vacuum
+# starts cleaning (if it's off), and gives it 30 more minutes once the vacuum
+# stops, for the dust it raised. input_boolean.bedroom_purifier_vacuum_on
+# remembers that the vacuum is why it's on. A vacuum that drops off
+# SmartThings mid-clean is given up on after 4 hours.
+#
+# IS IT ACTUALLY RUNNING?
+# The plug can be on while the purifier sits in standby (its own button off),
+# drawing about 1.5 W. Running, it drew 7-10 W in testing. So:
+#   binary_sensor.bedroom_purifier_running      plug on and >= 3 W
+#   binary_sensor.bedroom_purifier_not_running  plug on and < 3 W for 2 minutes
+# The second shows on every dashboard's warnings and raises an alert (pushed
+# 07:00-23:00, at most every 12 hours). If the purifier's slowest speed turns
+# out to draw under 3 W, lower RUNNING_W in both templates.
+#
+# FILTER
+# sensor.bedroom_purifier_run_hours_total adds up the hours it really runs
+# (the running sensor above, integrated), and never resets.
+# sensor.bedroom_purifier_filter_hours is that minus the total when the filter
+# was last replaced (input_number.bedroom_purifier_filter_offset), which
+# script.bedroom_purifier_filter_replaced records, with the date, from the
+# dashboards. The filter is due at 4000 running hours or 12 months, whichever
+# comes first (FILTER_HOURS / FILTER_MONTHS in the filter sensors); an alert
+# goes out then and every 7 days until it's replaced.
+#
+# binary_sensor.bedroom_purifier_attention is the one entity the dashboards'
+# warnings read: on when it isn't running or the filter is due, with the
+# reason in its `detail`. Alerts go through script.bedroom_air_notify
+# (packages/bedroom_air.yaml).
 
 timer:
   bedroom_purifier:
@@ -58,6 +94,42 @@ input_boolean:
   bedroom_purifier_auto_on:
     name: Purifier on by the night automation
     icon: mdi:robot
+  # Not a control either: set while the vacuum is the reason it's on.
+  bedroom_purifier_vacuum_on:
+    name: Purifier on for the vacuum
+    icon: mdi:robot-vacuum
+
+# Running hours at the last filter change; total minus this is the filter's age.
+input_number:
+  bedroom_purifier_filter_offset:
+    name: Purifier run hours at the last filter change
+    icon: mdi:air-filter
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: h
+
+input_datetime:
+  bedroom_purifier_filter_changed:
+    name: Purifier filter last replaced
+    icon: mdi:calendar-check
+    has_date: true
+    has_time: false
+
+sensor:
+  # Hours it has really run, ever. `left` because the source is a 0/1 step;
+  # max_sub_interval keeps it counting while the purifier runs for hours
+  # without its state changing.
+  - platform: integration
+    name: Bedroom purifier run hours total
+    unique_id: bedroom_purifier_run_hours_total
+    source: sensor.bedroom_purifier_running_level
+    method: left
+    unit_time: h
+    round: 2
+    max_sub_interval:
+      minutes: 5
 
 script:
   bedroom_purifier_run:
@@ -76,10 +148,12 @@ script:
             step: 5
             unit_of_measurement: min
     sequence:
-      # By hand now, so the night automation leaves it alone.
+      # By hand now, so neither automation turns it off.
       - action: input_boolean.turn_off
         target:
-          entity_id: input_boolean.bedroom_purifier_auto_on
+          entity_id:
+            - input_boolean.bedroom_purifier_auto_on
+            - input_boolean.bedroom_purifier_vacuum_on
       - if:
           - condition: template
             value_template: "{{ minutes | int(0) > 0 }}"
@@ -107,10 +181,29 @@ script:
           entity_id: timer.bedroom_purifier
       - action: input_boolean.turn_off
         target:
-          entity_id: input_boolean.bedroom_purifier_auto_on
+          entity_id:
+            - input_boolean.bedroom_purifier_auto_on
+            - input_boolean.bedroom_purifier_vacuum_on
       - action: switch.turn_off
         target:
           entity_id: switch.bedroom_grillplats_bedroom
+
+  # Pressed when a new filter goes in: the filter's hours start again from 0.
+  bedroom_purifier_filter_replaced:
+    alias: "Bedroom: purifier filter replaced"
+    icon: mdi:air-filter
+    mode: single
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.bedroom_purifier_filter_offset
+        data:
+          value: "{{ states('sensor.bedroom_purifier_run_hours_total') | float(0) }}"
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.bedroom_purifier_filter_changed
+        data:
+          date: "{{ now().date() }}"
 
 template:
   - sensor:
@@ -126,16 +219,102 @@ template:
           {% elif plug == 'off' %}{{ 'Off · auto 22:00–07:00' if night else 'Off · auto at night is off' }}
           {% elif t and t.state == 'active' and t.attributes.finishes_at %}On until {{ as_timestamp(t.attributes.finishes_at) | timestamp_custom('%H:%M') }}
           {% elif is_state('input_boolean.bedroom_purifier_auto_on', 'on') %}On · auto, PM2.5 high
+          {% elif is_state('input_boolean.bedroom_purifier_vacuum_on', 'on') %}On · while the vacuum cleans
           {% else %}On · no timer{% endif %}
         attributes:
-          # off | offline | timer | auto | manual, for the cards' styling.
+          # off | offline | timer | auto | vacuum | manual, for the cards.
           mode: >-
             {% set plug = states('switch.bedroom_grillplats_bedroom') %}
             {% if plug not in ['on', 'off'] %}offline
             {% elif plug == 'off' %}off
             {% elif is_state('timer.bedroom_purifier', 'active') %}timer
             {% elif is_state('input_boolean.bedroom_purifier_auto_on', 'on') %}auto
+            {% elif is_state('input_boolean.bedroom_purifier_vacuum_on', 'on') %}vacuum
             {% else %}manual{% endif %}
+
+      # 1 while it's really running, 0 otherwise: the source of the run-hours
+      # total. RUNNING_W is the 3 here and in the two binary sensors below.
+      - name: Bedroom purifier running level
+        unique_id: bedroom_purifier_running_level
+        icon: mdi:fan
+        state: >-
+          {{ 1 if is_state('switch.bedroom_grillplats_bedroom', 'on')
+               and states('sensor.bedroom_grillplats_bedroom_power') | float(0) >= 3 else 0 }}
+
+      # The filter's age in running hours. Attributes: what it's due at, how
+      # much is left, and when it was replaced (none until the first press).
+      - name: Bedroom purifier filter hours
+        unique_id: bedroom_purifier_filter_hours
+        icon: mdi:air-filter
+        unit_of_measurement: h
+        state_class: measurement
+        state: >-
+          {{ [states('sensor.bedroom_purifier_run_hours_total') | float(0)
+              - states('input_number.bedroom_purifier_filter_offset') | float(0), 0] | max | round(1) }}
+        availability: "{{ states('sensor.bedroom_purifier_run_hours_total') | is_number }}"
+        attributes:
+          # FILTER_HOURS and FILTER_MONTHS.
+          life_hours: 4000
+          life_months: 12
+          left_percent: >-
+            {% set used = states('sensor.bedroom_purifier_run_hours_total') | float(0)
+                          - states('input_number.bedroom_purifier_filter_offset') | float(0) %}
+            {{ [100 - used / 4000 * 100, 0] | max | round(0) | int }}
+          changed: >-
+            {% set d = states('input_datetime.bedroom_purifier_filter_changed') %}
+            {{ d if d not in ['unknown', 'unavailable', '1970-01-01'] else none }}
+
+  - binary_sensor:
+      - name: Bedroom purifier running
+        unique_id: bedroom_purifier_running
+        icon: mdi:fan
+        state: >-
+          {{ is_state('switch.bedroom_grillplats_bedroom', 'on')
+             and states('sensor.bedroom_grillplats_bedroom_power') | float(0) >= 3 }}
+
+      # On, but drawing standby power: the purifier's own button is off.
+      - name: Bedroom purifier not running
+        unique_id: bedroom_purifier_not_running
+        icon: mdi:fan-off
+        device_class: problem
+        delay_on:
+          minutes: 2
+        state: >-
+          {{ is_state('switch.bedroom_grillplats_bedroom', 'on')
+             and states('sensor.bedroom_grillplats_bedroom_power') | is_number
+             and states('sensor.bedroom_grillplats_bedroom_power') | float < 3 }}
+
+      - name: Bedroom purifier filter due
+        unique_id: bedroom_purifier_filter_due
+        icon: mdi:air-filter
+        device_class: problem
+        state: >-
+          {% set hours = states('sensor.bedroom_purifier_filter_hours') | float(0) %}
+          {% set d = states('input_datetime.bedroom_purifier_filter_changed') %}
+          {% set ts = state_attr('input_datetime.bedroom_purifier_filter_changed', 'timestamp') %}
+          {% set months = (now().timestamp() - ts) / 86400 / 30.4
+               if ts and d not in ['unknown', 'unavailable', '1970-01-01'] else 0 %}
+          {{ hours >= 4000 or months >= 12 }}
+
+      # What the dashboards' warnings read: one entity, the reason in `detail`.
+      - name: Bedroom purifier attention
+        unique_id: bedroom_purifier_attention
+        icon: mdi:air-purifier
+        device_class: problem
+        state: >-
+          {{ is_state('binary_sensor.bedroom_purifier_not_running', 'on')
+             or is_state('binary_sensor.bedroom_purifier_filter_due', 'on') }}
+        attributes:
+          detail: >-
+            {% set w = states('sensor.bedroom_grillplats_bedroom_power') | float(0) %}
+            {% set items = [] %}
+            {% if is_state('binary_sensor.bedroom_purifier_not_running', 'on') %}
+              {% set items = items + ['On but not running (' ~ w ~ ' W): press its own power button'] %}
+            {% endif %}
+            {% if is_state('binary_sensor.bedroom_purifier_filter_due', 'on') %}
+              {% set items = items + ['Filter due for replacement'] %}
+            {% endif %}
+            {{ items | join(' · ') }}
 
 automation:
   # Keeps its original id, so its entity stays
@@ -145,7 +324,8 @@ automation:
     description: >-
       Between 22:00 and 07:00, powers the bedroom air purifier when the
       Alpstuga reads PM2.5 at 10 or more, and cuts it once the air is back to 3
-      or less, or at 07:00. Never turns off a purifier started by hand.
+      or less, or at 07:00. Never turns off a purifier started by hand. At
+      21:30, runs it for 30 minutes if the evening's air has been dusty.
     mode: queued
     max: 5
     triggers:
@@ -167,8 +347,27 @@ automation:
       - trigger: time
         at: "07:00:00"
         id: clean
+      - trigger: time
+        at: "21:30:00"
+        id: bedtime
     actions:
       - choose:
+          # Before bed: 30 minutes if the last two hours averaged 5 or more
+          # (packages/bedroom_air.yaml has the average). A timer like any
+          # other, so it's handed back at 22:00 if the air is still bad.
+          - conditions:
+              - condition: trigger
+                id: bedtime
+              - condition: numeric_state
+                entity_id: sensor.bedroom_pm2_5_average_2_h
+                above: 4.99
+              - condition: state
+                entity_id: switch.bedroom_grillplats_bedroom
+                state: "off"
+            sequence:
+              - action: script.bedroom_purifier_run
+                data:
+                  minutes: 30
           - conditions:
               - condition: trigger
                 id: dirty
@@ -231,6 +430,12 @@ automation:
         from: "on"
         to: "off"
         id: auto_off
+      # The "Run purifier 1 h" button on a PM2.5 spike alert (bedroom_air.yaml).
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: BEDROOM_PURIFIER_1H
+        id: run_1h
     actions:
       - choose:
           - conditions:
@@ -264,7 +469,16 @@ automation:
                   entity_id: timer.bedroom_purifier
               - action: input_boolean.turn_off
                 target:
-                  entity_id: input_boolean.bedroom_purifier_auto_on
+                  entity_id:
+                    - input_boolean.bedroom_purifier_auto_on
+                    - input_boolean.bedroom_purifier_vacuum_on
+          - conditions:
+              - condition: trigger
+                id: run_1h
+            sequence:
+              - action: script.bedroom_purifier_run
+                data:
+                  minutes: 60
           - conditions:
               - condition: trigger
                 id: auto_off
@@ -275,3 +489,125 @@ automation:
               - action: switch.turn_off
                 target:
                   entity_id: switch.bedroom_grillplats_bedroom
+
+  - id: bedroom_purifier_vacuum
+    alias: "Bedroom: purifier with the vacuum"
+    description: >-
+      Runs the bedroom purifier while the robot vacuum cleans, and 30 minutes
+      after it stops, if the purifier was off when the vacuum started.
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id: vacuum.robot_vacuum
+        to: cleaning
+        id: start
+      # Not to unknown/unavailable: SmartThings drops out mid-clean often.
+      - trigger: state
+        entity_id: vacuum.robot_vacuum
+        from: cleaning
+        not_to:
+          - unknown
+          - unavailable
+        id: stop
+      - trigger: state
+        entity_id: input_boolean.bedroom_purifier_vacuum_on
+        to: "on"
+        for:
+          hours: 4
+        id: stop
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: start
+              - condition: state
+                entity_id: switch.bedroom_grillplats_bedroom
+                state: "off"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.bedroom_purifier_vacuum_on
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.bedroom_grillplats_bedroom
+          - conditions:
+              - condition: trigger
+                id: stop
+              - condition: state
+                entity_id: input_boolean.bedroom_purifier_vacuum_on
+                state: "on"
+            sequence:
+              # 30 more minutes; the timer turns it off (upkeep, above).
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.bedroom_purifier_vacuum_on
+              - action: timer.start
+                target:
+                  entity_id: timer.bedroom_purifier
+                data:
+                  duration: "00:30:00"
+
+  - id: bedroom_purifier_not_running_alert
+    alias: "Bedroom: purifier on but not running"
+    description: >-
+      Alerts when the purifier's plug is on but it draws standby power, so the
+      purifier itself is switched off. Pushed 07:00-23:00, at most every 12 h.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.bedroom_purifier_not_running
+        to: "on"
+    conditions:
+      - condition: time
+        after: "07:00:00"
+        before: "23:00:00"
+      - condition: template
+        value_template: >-
+          {% set last = this.attributes.get('last_triggered') %}
+          {{ last is none or (now() - last).total_seconds() > 43200 }}
+    actions:
+      - action: script.bedroom_air_notify
+        data:
+          title: Purifier isn't running
+          message: >-
+            Its plug is on but it's drawing
+            {{ states('sensor.bedroom_grillplats_bedroom_power') }} W, which is
+            standby. Press the purifier's own power button and leave it on, so
+            the plug can start it.
+          tag: bedroom-purifier
+          ntfy_tags: warning
+
+  - id: bedroom_purifier_filter_alert
+    alias: "Bedroom: purifier filter due"
+    description: >-
+      Alerts when the purifier's filter reaches 4000 running hours or 12
+      months, then every 7 days until it's marked replaced.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.bedroom_purifier_filter_due
+        to: "on"
+      - trigger: time
+        at: "10:00:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.bedroom_purifier_filter_due
+        state: "on"
+      - condition: time
+        after: "07:00:00"
+        before: "23:00:00"
+      - condition: template
+        value_template: >-
+          {% set last = this.attributes.get('last_triggered') %}
+          {{ last is none or (now() - last).total_seconds() > 6 * 86400 }}
+    actions:
+      - action: script.bedroom_air_notify
+        data:
+          title: Purifier filter due
+          message: >-
+            It has run {{ states('sensor.bedroom_purifier_filter_hours') | float(0) | round(0) | int }} h on this
+            filter{% set d = state_attr('sensor.bedroom_purifier_filter_hours', 'changed') %}{{ ', fitted ' ~ d if d }}.
+            Replace it, then press "Filter replaced" on a dashboard.
+          tag: bedroom-purifier-filter
+          ntfy_tags: wrench

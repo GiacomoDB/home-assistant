@@ -202,6 +202,17 @@ views:
                   icon: mdi:weather-night
                 - entity: sensor.bedroom_grillplats_bedroom_power
                   name: Power
+                - entity: sensor.bedroom_purifier_filter_hours
+                  name: Filter, running hours
+                - type: button
+                  name: New filter fitted
+                  icon: mdi:air-filter
+                  action_name: Reset
+                  tap_action:
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_filter_replaced
+                    confirmation:
+                      text: Start the filter's hours again from 0?
             - type: grid
               columns: 3
               square: false

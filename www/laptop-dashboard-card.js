@@ -401,6 +401,11 @@ class LaptopDashboardCard extends HTMLElement {
       this._hass.callService('script', script, { minutes: Number(el.dataset.minutes) });
     } else if (action === 'purifier-stop') {
       this._hass.callService('script', 'turn_on', { entity_id: this._config.purifier.stop_entity });
+    } else if (action === 'purifier-filter') {
+      // eslint-disable-next-line no-alert -- a reset can't be undone
+      if (window.confirm('New filter fitted? Its hours start again from 0.')) {
+        this._hass.callService('script', 'turn_on', { entity_id: this._config.purifier.filter_reset_entity });
+      }
     }
   }
 
@@ -699,6 +704,10 @@ class LaptopDashboardCard extends HTMLElement {
     if (offline.length) {
       issues.push(`<a class="alert-text" href="${esc(pageUrl('lights'))}" data-action="nav" data-page="lights">${plural(offline.length, 'light', 'lights')} offline</a>`);
     }
+    const purifier = this._state(c.purifier?.attention_entity);
+    if (purifier?.state === 'on') {
+      issues.push(`<strong class="alert-text">purifier: ${esc(String(purifier.attributes.detail || 'needs a look').trim().toLowerCase())}</strong>`);
+    }
     return issues.length ? `All fine, except ${issues.join(' and ')}` : 'All fine';
   }
 
@@ -766,6 +775,15 @@ class LaptopDashboardCard extends HTMLElement {
     const pm = num(this._value(p.pm25_entity));
     const power = num(this._value(p.power_entity));
     const auto = this._state(p.auto_entity);
+    const attention = this._state(p.attention_entity);
+    const filter = this._state(p.filter_hours_entity);
+    const filterHours = num(filter?.state);
+    const life = num(filter?.attributes.life_hours);
+    const changed = filter?.attributes.changed;
+    const filterText = filterHours === null ? '' : [
+      `${Math.round(filterHours).toLocaleString('en-GB')} h run${life ? ` of ${life.toLocaleString('en-GB')}` : ''}`,
+      changed ? `fitted ${new Date(changed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
+    ].filter(Boolean).join(' · ');
     const off = offline ? 'disabled' : '';
     const timers = (p.minutes || [30, 60, 120]).map((m) => `<button class="${running === m ? 'primary' : ''}"
       data-action="purifier" data-minutes="${m}" ${off}>${esc(minutesText(m))}</button>`).join('');
@@ -776,6 +794,7 @@ class LaptopDashboardCard extends HTMLElement {
         <span class="pill ${on ? 'on' : offline ? 'bad' : ''}">${offline ? 'Offline' : on ? 'On' : 'Off'}</span></div>
       <div class="stack"><span class="strong">${esc(status)}${left === null ? '' : ` · ${esc(minutesText(left))} left`}</span>
         <span class="note">${esc(facts)}</span></div>
+      ${attention?.state === 'on' ? `<div class="alert-text strong">${esc(String(attention.attributes.detail || '').trim())}</div>` : ''}
       <div class="trio">${timers}</div>
       <div class="pair">
         <button class="${on && running === null ? 'primary' : ''}" data-action="purifier" data-minutes="0" ${off}>On, no timer</button>
@@ -784,6 +803,9 @@ class LaptopDashboardCard extends HTMLElement {
       ${auto ? `<div class="switch-row"><span class="stack"><span>Auto at night</span>
         <span class="small muted">22:00–07:00, when PM2.5 reaches 10</span></span>
         ${switchButton(auto.state === 'on', p.auto_entity, 'Auto at night')}</div>` : ''}
+      ${filter && p.filter_reset_entity ? `<div class="switch-row"><span class="stack"><span>Filter</span>
+        <span class="small muted">${esc(filterText)}</span></span>
+        <button data-action="purifier-filter">New filter</button></div>` : ''}
     </section>`;
   }
 

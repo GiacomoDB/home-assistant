@@ -16,13 +16,16 @@
 #   3. SERVER       — the VPS not answering, one of its containers down, or its
 #                     disk nearly full (packages/vps.yaml). It alerts the phone
 #                     by itself; this is the same fact for whoever walks past.
-#   4. LOW BATTERY  — days of warning, not minutes.
+#   4. PURIFIER     — the bedroom purifier on but not running, or its filter
+#                     due (packages/bedroom_purifier.yaml).
+#   5. LOW BATTERY  — days of warning, not minutes.
 #
 # Nothing here is a hardcoded entity list. Leaks are found by
 # `device_class: moisture` and batteries by `device_class: battery`, so a newly
 # paired device is covered the moment it exists — a fixed list would silently
 # stop covering new devices, which is the exact failure this card is for.
-# The one named entity is `binary_sensor.vps_problem`: there is one server.
+# The named entities are `binary_sensor.vps_problem` (there is one server) and
+# `binary_sensor.bedroom_purifier_attention` (one purifier).
 #
 # Cost of that choice: iterating `states` subscribes the template to all state
 # changes rather than a named few. Fine for one card; it is why this pattern is
@@ -101,7 +104,11 @@ content: >
   {% set vps = (state_attr('binary_sensor.vps_problem', 'detail') or 'Problem') | trim
        if is_state('binary_sensor.vps_problem', 'on') else '' %}
 
-  {% set total = ns.leaks | count + ns.offline | count + ns.flagged | count + ns.low | count + (1 if vps else 0) %}
+  {% set purifier = (state_attr('binary_sensor.bedroom_purifier_attention', 'detail') or 'Needs a look') | trim
+       if is_state('binary_sensor.bedroom_purifier_attention', 'on') else '' %}
+
+  {% set total = ns.leaks | count + ns.offline | count + ns.flagged | count + ns.low | count
+       + (1 if vps else 0) + (1 if purifier else 0) %}
 
   {% if total == 0 %}
     <div class="att-empty"></div>
@@ -199,6 +206,16 @@ content: >
         <div class="att-row">
           <span class="att-name">{{ vps }}</span>
           <span class="att-val muted">VPS</span>
+        </div>
+      </div>
+    {% endif %}
+
+    {% if purifier %}
+      <div class="att-group">
+        <div class="att-title">Purifier</div>
+        <div class="att-row">
+          <span class="att-name">{{ purifier }}</span>
+          <span class="att-val muted">Bedroom</span>
         </div>
       </div>
     {% endif %}

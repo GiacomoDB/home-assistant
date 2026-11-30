@@ -30,7 +30,8 @@ Entity IDs are in [ENTITIES.md](ENTITIES.md); the custom cards in
   [ENTITIES.md](ENTITIES.md#energy--hildebrand-glow-dcc)).
 - **Air Quality**: CO₂ and PM2.5 from the Alpstuga monitor, then the bedroom
   **Purifier**: what it's doing, its timer, the Auto at night switch, its
-  watts, and tiles for 30 min / 1 hour / 2 hours, On (no timer) and Off.
+  watts, the filter's running hours with a New filter fitted button, and
+  tiles for 30 min / 1 hour / 2 hours, On (no timer) and Off.
 
 **Fountain**: the fountain stat card and today-vs-yesterday chart, 30 days of
 water drunk and drinking sessions, then **Litter Box**: today's visits, the
@@ -76,7 +77,7 @@ HA's header and sidebar, so the same dashboard opens normally elsewhere.
 
 Seven pages for checking and changing things at a desk, with a sidebar of
 their own: **Home** (heating controls, rooms, lights, the bedroom purifier
-with its timers, On, Off and Auto at night, a summary of each other
+with its timers, On, Off, Auto at night and the filter, a summary of each other
 page, 24 hours of room temperatures), **Heating** (controls, the live switch,
 what the controller sees and computes, 24 hours of target vs bedroom vs
 computed vs what tado is set to, shaded where the boiler was on, 31 days of
@@ -98,8 +99,8 @@ Charts come from HA's history and long-term statistics, read over the
 viewer's own connection. Open `/dashboard-laptop/home?kiosk` to hide HA's
 header; the card's sidebar keeps the `?kiosk` from page to page.
 
-Energy is only what measures itself (washer, dryer, vacuum, the Grillplats
-plug): there's no smart meter, and the Glow feed's daily totals came out
+Energy is only what measures itself (washer, dryer, vacuum, the Steam
+Machine's and the purifier's GRILLPLATS plugs): there's no smart meter, and the Glow feed's daily totals came out
 below what the washer and dryer alone used, so the laptop shows no house
 total. The rate is `input_number.electricity_unit_rate` (`packages/energy.yaml`).
 
@@ -109,7 +110,8 @@ last 7 days, and how long since the router restarted (its Uptime sensor, which
 the integration leaves disabled until it's enabled under the device). The
 speeds are the house's traffic, not the line's top speed. The line down, or the
 router not answering for 5 minutes, shows in the alerts on all three
-dashboards; the tablet reads it from `internet_entity`.
+dashboards; the tablet reads it from `internet_entity`. So does the bedroom
+purifier on but not running, or its filter due (`purifier.attention_entity`).
 
 The **Mesh** page reads HA's Matter diagnostics for every Thread device (the
 same JSON as *Download diagnostics*), so it needs an **admin** login; anyone

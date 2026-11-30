@@ -157,7 +157,19 @@ will not exist until those are installed (see [SETUP.md](SETUP.md#packages-autom
 | `timer.bedroom_purifier` | `packages/bedroom_purifier.yaml` | A run started for a set time; when it finishes the purifier goes off |
 | `input_boolean.bedroom_purifier_auto_on` | `packages/bedroom_purifier.yaml` | Not a control: on while the night automation is why the purifier is running |
 | `script.bedroom_purifier_run` / `script.bedroom_purifier_stop` | `packages/bedroom_purifier.yaml` | What every dashboard calls: run (`minutes`, 0 = no timer) and stop |
-| `automation.bedroom_purifier_follows_pm2_5` | `packages/bedroom_purifier.yaml` | The night automation; its on/off is "Auto at night" on the dashboards |
+| `automation.bedroom_purifier_follows_pm2_5` | `packages/bedroom_purifier.yaml` | The night automation (and the 21:30 pre-clean); its on/off is "Auto at night" on the dashboards |
+| `input_boolean.bedroom_purifier_vacuum_on` | `packages/bedroom_purifier.yaml` | Not a control: on while the vacuum is why the purifier is running |
+| `binary_sensor.bedroom_purifier_running` / `sensor.bedroom_purifier_running_level` | `packages/bedroom_purifier.yaml` | Plug on and drawing 3 W or more; the level is the same as 1/0, for the run-hours total |
+| `binary_sensor.bedroom_purifier_not_running` | `packages/bedroom_purifier.yaml` | Plug on but under 3 W for 2 minutes: the purifier's own button is off |
+| `sensor.bedroom_purifier_run_hours_total` | `packages/bedroom_purifier.yaml` | Hours it has really run, ever (an `integration` sensor) |
+| `sensor.bedroom_purifier_filter_hours` | `packages/bedroom_purifier.yaml` | Running hours on this filter; attributes `life_hours`, `left_percent`, `changed` |
+| `input_number.bedroom_purifier_filter_offset` / `input_datetime.bedroom_purifier_filter_changed` | `packages/bedroom_purifier.yaml` | The total and the date when the filter was last replaced, set by `script.bedroom_purifier_filter_replaced` |
+| `binary_sensor.bedroom_purifier_filter_due` | `packages/bedroom_purifier.yaml` | 4000 running hours or 12 months on this filter |
+| `binary_sensor.bedroom_purifier_attention` | `packages/bedroom_purifier.yaml` | Not running or filter due; `detail` says which. What every dashboard's warnings read |
+| `script.bedroom_air_notify` | `packages/bedroom_air.yaml` | Sends an alert to the companion app, ntfy and a persistent notification |
+| `sensor.bedroom_pm2_5_average_2_h` | `packages/bedroom_air.yaml` | Time-weighted PM2.5 over the last 2 hours; read by the 21:30 pre-clean |
+| `sensor.bedroom_co2_peak_9_h` / `sensor.bedroom_pm2_5_peak_9_h` | `packages/bedroom_air.yaml` | Highest reading in the last 9.5 hours; at 07:30 that's the night |
+| `sensor.bedroom_purifier_last_night` | `packages/bedroom_air.yaml` | Hours the purifier really ran 22:00–07:00 last night (`history_stats`) |
 | `schedule.heating` | `packages/heating.yaml` | Heating blocks. While a block is on, its `target` attribute is the bedroom's target |
 | `sensor.heating_status` | `packages/heating.yaml` | One line for the dashboard: what is in charge and until when, e.g. "Bedroom at 20.5 °C until 22:00" |
 | `sensor.heating_desired_target` | `packages/heating.yaml` | The manual target during a hold, else the current block's target, or the setback outside blocks |

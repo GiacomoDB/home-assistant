@@ -17,6 +17,8 @@ YAML syntax, required automation fields, and the filename rule that
 | `water_leak.yaml` | Any `device_class: moisture` sensor is wet. Repeats every 5 minutes for up to an hour at high priority, with an all-clear when it dries. The only alert where minutes matter, so the loudest. |
 | `bath_humidity.yaml` | The bathroom stays above 70% for two hours *and* 10+ points above the hall: sustained damp, not the spike after a shower. |
 | `cat_water_anomaly.yaml` | Yesterday's fountain intake is 35%+ off the trailing 7-day average, either way. Ships the statistics sensor it depends on. |
+| `bedroom_air.yaml` | Bedroom CO₂ at 1200 ppm for 10 minutes (open a window; every 3 h at most), PM2.5 at 20 for 5 minutes (with a "Run purifier 1 h" button; hourly at most), and at 07:30 a note on last night's CO₂ and PM2.5 peaks and the purifier's running time, only when there's something in it. The two alerts are quiet 23:00–07:00. |
+| `bedroom_purifier.yaml` | The purifier is on but not running, or its filter is due (see below). |
 | `heating.yaml` | The thermostat is unreachable for 30 minutes, tado ignores HA's setpoint for 30 minutes, or the bedroom stays 2° short for 2 hours (see below). |
 
 All of them push to `notify.mobile_app_pixel_8_pro` and also raise a persistent
@@ -94,14 +96,28 @@ runs it for 30 minutes, 1 hour or 2 hours (`timer.bedroom_purifier`), on with
 no timer, or off, through `script.bedroom_purifier_run` (`minutes`, 0 = no
 timer) and `script.bedroom_purifier_stop`.
 
-By itself it runs only at night, 22:00–07:00. It goes on when the Alpstuga
-monitor reads PM2.5 at 10 µg/m³ or more for 2 minutes (or at 22:00 if the air
-is already that bad), and off at 3 or less for 10 minutes or at 07:00. It only
-turns off what it turned on itself (`input_boolean.bedroom_purifier_auto_on`),
-so a run started by hand, from a dashboard or the plug's button, is left alone.
-A timer that ends at night with the air still bad hands the purifier to the
-automation instead of switching it off. "Auto at night" on the dashboards is
-the automation's own on/off.
+By itself:
+
+- **At night, 22:00–07:00**: on when the Alpstuga reads PM2.5 at 10 µg/m³ or
+  more for 2 minutes (or at 22:00 if it's already that bad), off at 3 or less
+  for 10 minutes or at 07:00. A timer that ends at night with the air still
+  bad hands the purifier to the automation instead of switching it off.
+- **Before bed, 21:30**: 30 minutes if PM2.5 averaged 5 or more over the last
+  two hours. Part of "Auto at night", which is the night automation's on/off.
+- **With the vacuum**: on while the robot vacuum cleans, and 30 minutes after
+  it stops, if the purifier was off when it started.
+
+Each automation only turns off what it turned on itself (two flags,
+`input_boolean.bedroom_purifier_auto_on` and `..._vacuum_on`), so a run
+started by hand, from a dashboard or the plug's button, is left alone.
+
+It also checks itself. `binary_sensor.bedroom_purifier_not_running` is on
+when the plug is on but draws under 3 W, which is the purifier in standby with
+its own button off. `sensor.bedroom_purifier_filter_hours` counts the hours it
+really runs on the current filter, and the filter is due at 4000 hours or 12
+months; "New filter" on the dashboards starts the count again. Either one
+shows in every dashboard's warnings (`binary_sensor.bedroom_purifier_attention`)
+and sends an alert, pushed 07:00–23:00 only.
 
 It ignores the monitor's "air quality" sensor, which reads poor most nights
 because of CO₂, and a purifier doesn't lower CO₂. The purifier itself has to

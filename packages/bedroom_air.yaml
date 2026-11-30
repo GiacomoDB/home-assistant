@@ -1,0 +1,238 @@
+# Bedroom air: alerts from the Alpstuga monitor, and the night's summary.
+#
+#   CO2 nudge      CO2 at 1200 ppm or more for 10 minutes -> "open a window".
+#                  At most every 3 hours. The purifier can't lower CO2.
+#   PM2.5 spike    PM2.5 at 20 or more for 5 minutes -> an alert with a
+#                  "Run purifier 1 h" button (handled in bedroom_purifier.yaml).
+#                  At most every hour.
+#   Morning note   07:30: last night's CO2 and PM2.5 peaks and how long the
+#                  purifier ran, only when there's something to say (CO2 peak
+#                  1200+, PM2.5 peak 10+, or the purifier ran).
+#
+# QUIET HOURS: the two alerts only push between 07:00 and 23:00. At night the
+# purifier deals with PM2.5 by itself, and the morning note reports what
+# happened, so nothing wakes anyone.
+#
+# TUNING (late November 2026): CO2 averaged 1000-1100 ppm at 19:00-21:00 and
+# peaked at 1500, and peaked at about 1300 overnight; 1000 is the usual "time
+# to air the room" line and 1200 is where the Alpstuga itself calls it poor.
+# PM2.5 was 3-7 by day with one spike to 25, so 20 is a real event, not noise.
+#
+# script.bedroom_air_notify is the one way these alerts (and the purifier's)
+# go out: the companion app, ntfy (packages/ntfy.yaml) and a persistent
+# notification, the same three every alert in this folder uses.
+#
+# The statistics sensors are rolling windows: at 07:30 the 9.5-hour peaks cover
+# exactly 22:00-07:30, and the 2-hour PM2.5 average is what the purifier's
+# 21:30 pre-clean reads.
+
+script:
+  bedroom_air_notify:
+    alias: "Bedroom air: send an alert"
+    icon: mdi:bell-ring-outline
+    mode: parallel
+    fields:
+      title:
+        description: The alert's title.
+        required: true
+        selector:
+          text:
+      message:
+        description: The alert's text.
+        required: true
+        selector:
+          text:
+            multiline: true
+      tag:
+        description: Replaces the previous alert with the same tag; also the persistent notification's id.
+        required: true
+        selector:
+          text:
+      priority:
+        description: ntfy priority, 1-5.
+        default: 3
+        selector:
+          number:
+            min: 1
+            max: 5
+      ntfy_tags:
+        description: ntfy emoji short codes, comma-separated.
+        selector:
+          text:
+      actions:
+        description: Companion app action buttons, as a list of {action, title}.
+        selector:
+          object:
+    sequence:
+      - variables:
+          notify_target: notify.mobile_app_pixel_8_pro
+      - action: "{{ notify_target }}"
+        continue_on_error: true
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          data:
+            channel: Home Alerts
+            importance: default
+            tag: "{{ tag }}"
+            actions: "{{ actions | default([], true) }}"
+      # Second channel (packages/ntfy.yaml).
+      - action: rest_command.ntfy_home
+        continue_on_error: true
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          priority: "{{ priority | default(3) | int }}"
+          tags: "{{ ntfy_tags | default('', true) }}"
+      - action: persistent_notification.create
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          notification_id: "{{ tag }}"
+
+sensor:
+  # Time-weighted: the monitor only reports when the reading changes.
+  - platform: statistics
+    name: Bedroom PM2.5 average 2 h
+    unique_id: bedroom_pm2_5_average_2h
+    entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+    state_characteristic: average_step
+    max_age:
+      hours: 2
+    sampling_size: 5000
+    keep_last_sample: true
+    precision: 1
+
+  - platform: statistics
+    name: Bedroom CO2 peak 9 h
+    unique_id: bedroom_co2_peak_9h
+    entity_id: sensor.alpstuga_air_quality_monitor_carbon_dioxide
+    state_characteristic: value_max
+    max_age:
+      hours: 9
+      minutes: 30
+    sampling_size: 5000
+    keep_last_sample: true
+    precision: 0
+
+  - platform: statistics
+    name: Bedroom PM2.5 peak 9 h
+    unique_id: bedroom_pm2_5_peak_9h
+    entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+    state_characteristic: value_max
+    max_age:
+      hours: 9
+      minutes: 30
+    sampling_size: 5000
+    keep_last_sample: true
+    precision: 0
+
+  # How long the purifier really ran last night, 22:00-07:00 (hours).
+  - platform: history_stats
+    name: Bedroom purifier last night
+    unique_id: bedroom_purifier_last_night
+    entity_id: binary_sensor.bedroom_purifier_running
+    state: "on"
+    type: time
+    start: "{{ today_at('22:00') - timedelta(days=1) }}"
+    end: "{{ today_at('07:00') }}"
+
+automation:
+  - id: bedroom_co2_nudge
+    alias: "Bedroom: CO2 high, open a window"
+    description: >-
+      Alerts when bedroom CO2 stays at 1200 ppm or more for 10 minutes,
+      07:00-23:00, at most every 3 hours.
+    mode: single
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.alpstuga_air_quality_monitor_carbon_dioxide
+        above: 1199
+        for:
+          minutes: 10
+      # Still high when the quiet hours end.
+      - trigger: time
+        at: "07:00:00"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.alpstuga_air_quality_monitor_carbon_dioxide
+        above: 1199
+      - condition: time
+        after: "07:00:00"
+        before: "23:00:00"
+      - condition: template
+        value_template: >-
+          {% set last = this.attributes.get('last_triggered') %}
+          {{ last is none or (now() - last).total_seconds() > 10800 }}
+    actions:
+      - action: script.bedroom_air_notify
+        data:
+          title: "Bedroom CO₂ {{ states('sensor.alpstuga_air_quality_monitor_carbon_dioxide') | float | round(0) | int }} ppm"
+          message: >-
+            Open the window for 10 minutes. Above 1000 ppm the air feels stuffy
+            and sleep gets worse; the purifier can't lower CO₂.
+          tag: bedroom-co2
+          ntfy_tags: window
+
+  - id: bedroom_pm25_spike
+    alias: "Bedroom: PM2.5 spike"
+    description: >-
+      Alerts when bedroom PM2.5 stays at 20 or more for 5 minutes,
+      07:00-23:00, at most every hour, with a button to run the purifier.
+    mode: single
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+        above: 19
+        for:
+          minutes: 5
+    conditions:
+      - condition: time
+        after: "07:00:00"
+        before: "23:00:00"
+      - condition: template
+        value_template: >-
+          {% set last = this.attributes.get('last_triggered') %}
+          {{ last is none or (now() - last).total_seconds() > 3600 }}
+    actions:
+      - variables:
+          pm: "{{ states('sensor.alpstuga_air_quality_monitor_pm2_5') | float | round(0) | int }}"
+          running: "{{ is_state('binary_sensor.bedroom_purifier_running', 'on') }}"
+      - action: script.bedroom_air_notify
+        data:
+          title: "Bedroom PM2.5 spike: {{ pm }} µg/m³"
+          message: >-
+            It's usually under 7. {{ 'The purifier is running.' if running
+            else 'The purifier is off; run it, and air the room once the source (cooking, candles, smoke) has stopped.' }}
+          tag: bedroom-pm25
+          priority: 4
+          ntfy_tags: dash
+          actions: >-
+            {{ [] if running else [{'action': 'BEDROOM_PURIFIER_1H', 'title': 'Run purifier 1 h'}] }}
+
+  - id: bedroom_air_morning
+    alias: "Bedroom: last night's air"
+    description: >-
+      At 07:30, sums up last night in the bedroom: CO2 and PM2.5 peaks and how
+      long the purifier ran. Only when there's something worth knowing.
+    mode: single
+    triggers:
+      - trigger: time
+        at: "07:30:00"
+    actions:
+      - variables:
+          co2: "{{ states('sensor.bedroom_co2_peak_9_h') | float(0) | round(0) | int }}"
+          pm: "{{ states('sensor.bedroom_pm2_5_peak_9_h') | float(0) | round(0) | int }}"
+          ran: "{{ (states('sensor.bedroom_purifier_last_night') | float(0) * 60) | round(0) | int }}"
+      - condition: template
+        value_template: "{{ co2 >= 1200 or pm >= 10 or ran > 0 }}"
+      - action: script.bedroom_air_notify
+        data:
+          title: Last night in the bedroom
+          message: >-
+            CO₂ peaked at {{ co2 }} ppm{{ ', so air it before bed tonight' if co2 >= 1200 }}.
+            PM2.5 peaked at {{ pm }} µg/m³.
+            {{ 'The purifier ran ' ~ (ran ~ ' min' if ran < 60 else (ran / 60) | round(1) ~ ' h') ~ '.' if ran > 0 else 'The purifier didn’t run.' }}
+          tag: bedroom-night
+          priority: 2
+          ntfy_tags: sunrise

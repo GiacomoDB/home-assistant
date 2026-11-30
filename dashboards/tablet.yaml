@@ -94,6 +94,9 @@ views:
           run_entity: script.bedroom_purifier_run
           stop_entity: script.bedroom_purifier_stop
           minutes: [30, 60, 120]
+          # A warning above the heating while it's on but not running, or its
+          # filter is due.
+          attention_entity: binary_sensor.bedroom_purifier_attention
 
         # The router's WAN status: an alert when the internet is down.
         internet_entity: binary_sensor.icotera_router_wan_status

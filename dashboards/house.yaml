@@ -83,6 +83,10 @@ energy:
       energy_entity: sensor.grillplats_plug_energy
       power_entity: sensor.grillplats_plug_power
       colour: "#8A6FB5"
+    - name: Purifier
+      energy_entity: sensor.bedroom_grillplats_bedroom_energy
+      power_entity: sensor.bedroom_grillplats_bedroom_power
+      colour: "#5B8C3A"
 
 appliances:
   machines:
@@ -223,3 +227,9 @@ purifier:
   run_entity: script.bedroom_purifier_run
   stop_entity: script.bedroom_purifier_stop
   minutes: [30, 60, 120]
+  # On while it's on but not running, or the filter is due; `detail` says which.
+  attention_entity: binary_sensor.bedroom_purifier_attention
+  # Running hours on this filter (attributes: life_hours, left_percent,
+  # changed), and the script that starts them again from 0.
+  filter_hours_entity: sensor.bedroom_purifier_filter_hours
+  filter_reset_entity: script.bedroom_purifier_filter_replaced
