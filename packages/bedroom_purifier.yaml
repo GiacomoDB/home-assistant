@@ -1,9 +1,27 @@
-# Bedroom air purifier, run by the Alpstuga monitor's PM2.5 reading.
+# Bedroom air purifier: on a GRILLPLATS plug, run by hand from the dashboards
+# (with or without a timer) and, at night only, by the Alpstuga monitor's
+# PM2.5 reading.
 #
-# The purifier has no smarts of its own in HA: it sits on a GRILLPLATS plug
-# (switch.bedroom_grillplats_bedroom) and this cuts or restores its power. For
-# that to work the purifier must be left switched ON at its own button, so it
-# starts by itself when power comes back.
+# The purifier has no smarts of its own in HA: this cuts or restores the
+# plug's power (switch.bedroom_grillplats_bedroom). For that to work the
+# purifier must be left switched ON at its own button, so it starts by itself
+# when power comes back.
+#
+# BY HAND (every dashboard calls these two scripts)
+#   script.bedroom_purifier_run   minutes: 30 / 60 / 120 starts a timer and
+#                                 turns it off when it ends; 0 (or none)
+#                                 keeps it on until it's stopped
+#   script.bedroom_purifier_stop  off, and the timer cancelled
+# Anything run by hand is never switched off by the night automation. The
+# plug's own button counts as by hand too.
+#
+# AT NIGHT, BY ITSELF (22:00-07:00)
+# automation.bedroom_purifier_follows_pm2_5 turns it on when PM2.5 reaches 10
+# for 2 minutes, and off again at 3 or less for 10 minutes, or at 07:00,
+# whichever comes first. If the air is already bad at 22:00 it starts then.
+# It only ever turns off what it turned on itself, which it remembers in
+# input_boolean.bedroom_purifier_auto_on. Switching that automation off is the
+# dashboards' "Auto at night" switch; HA remembers it across restarts.
 #
 # WHY PM2.5 AND NOT THE "AIR QUALITY" SENSOR
 # The Alpstuga's sensor.alpstuga_air_quality_monitor_air_quality goes "poor"
@@ -17,24 +35,119 @@
 # with one spike to 25 (11-27, morning). So:
 #   on   PM2.5 >= 10 for 2 min   -- above the normal daytime range
 #   off  PM2.5 <= 3 for 10 min   -- back to the usual baseline
-# The gap between the two stops it flapping around a single line. Readings are
-# whole numbers, hence `above: 9` and `below: 4`.
+#   night 22:00-07:00            -- the same hours the tablet goes dark
+# The gap between on and off stops it flapping around a single line. Readings
+# are whole numbers, hence `above: 9` and `below: 4`. The night hours appear in
+# the automation (twice), the status sensor and the dashboards' wording.
 #
-# MANUAL USE
-# Turning the plug on from the HA app (dashboard, phone) is a person's choice,
-# and the automation will not switch it off: a state change carries the
-# user_id of whoever asked for it, and the off branch only acts when there is
-# none. A press of the plug's own button carries no user, so that one is
-# treated like the automation's and the next clean reading turns it off.
+# WHEN A TIMER ENDS
+# At night, with the air still at 10 or more and the night automation on, a
+# finished timer hands the purifier over to the automation instead of
+# switching it off; the automation then stops it when the air clears.
+
+timer:
+  bedroom_purifier:
+    name: Purifier timer
+    icon: mdi:timer-outline
+    # A timer running across a restart carries on; if it ran out while HA was
+    # down it finishes on start-up, which turns the purifier off.
+    restore: true
+
+input_boolean:
+  # Not a control: set while the night automation is the reason it's on.
+  bedroom_purifier_auto_on:
+    name: Purifier on by the night automation
+    icon: mdi:robot
+
+script:
+  bedroom_purifier_run:
+    alias: "Bedroom: run the purifier"
+    icon: mdi:air-purifier
+    mode: restart
+    fields:
+      minutes:
+        name: Minutes
+        description: How long to run it. 0 keeps it on until it's turned off.
+        default: 0
+        selector:
+          number:
+            min: 0
+            max: 720
+            step: 5
+            unit_of_measurement: min
+    sequence:
+      # By hand now, so the night automation leaves it alone.
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.bedroom_purifier_auto_on
+      - if:
+          - condition: template
+            value_template: "{{ minutes | int(0) > 0 }}"
+        then:
+          - action: timer.start
+            target:
+              entity_id: timer.bedroom_purifier
+            data:
+              duration: "{{ minutes | int * 60 }}"
+        else:
+          - action: timer.cancel
+            target:
+              entity_id: timer.bedroom_purifier
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_grillplats_bedroom
+
+  bedroom_purifier_stop:
+    alias: "Bedroom: stop the purifier"
+    icon: mdi:air-purifier-off
+    mode: restart
+    sequence:
+      - action: timer.cancel
+        target:
+          entity_id: timer.bedroom_purifier
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.bedroom_purifier_auto_on
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_grillplats_bedroom
+
+template:
+  - sensor:
+      # One line for every dashboard, so they all say the same thing.
+      - name: Bedroom purifier status
+        unique_id: bedroom_purifier_status
+        icon: mdi:air-purifier
+        state: >-
+          {% set plug = states('switch.bedroom_grillplats_bedroom') %}
+          {% set t = states.timer.bedroom_purifier %}
+          {% set night = is_state('automation.bedroom_purifier_follows_pm2_5', 'on') %}
+          {% if plug not in ['on', 'off'] %}Plug offline
+          {% elif plug == 'off' %}{{ 'Off · auto 22:00–07:00' if night else 'Off · auto at night is off' }}
+          {% elif t and t.state == 'active' and t.attributes.finishes_at %}On until {{ as_timestamp(t.attributes.finishes_at) | timestamp_custom('%H:%M') }}
+          {% elif is_state('input_boolean.bedroom_purifier_auto_on', 'on') %}On · auto, PM2.5 high
+          {% else %}On · no timer{% endif %}
+        attributes:
+          # off | offline | timer | auto | manual, for the cards' styling.
+          mode: >-
+            {% set plug = states('switch.bedroom_grillplats_bedroom') %}
+            {% if plug not in ['on', 'off'] %}offline
+            {% elif plug == 'off' %}off
+            {% elif is_state('timer.bedroom_purifier', 'active') %}timer
+            {% elif is_state('input_boolean.bedroom_purifier_auto_on', 'on') %}auto
+            {% else %}manual{% endif %}
 
 automation:
+  # Keeps its original id, so its entity stays
+  # automation.bedroom_purifier_follows_pm2_5 (the "Auto at night" switch).
   - id: bedroom_purifier_pm25
-    alias: "Bedroom: purifier follows PM2.5"
+    alias: "Bedroom: purifier follows PM2.5 at night"
     description: >-
-      Powers the bedroom air purifier's plug when the Alpstuga monitor reads
-      PM2.5 at 10 or more, and cuts it once the air is back to 3 or less.
+      Between 22:00 and 07:00, powers the bedroom air purifier when the
+      Alpstuga reads PM2.5 at 10 or more, and cuts it once the air is back to 3
+      or less, or at 07:00. Never turns off a purifier started by hand.
     mode: queued
-    max: 3
+    max: 5
     triggers:
       - trigger: numeric_state
         entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
@@ -42,21 +155,38 @@ automation:
         for:
           minutes: 2
         id: dirty
+      - trigger: time
+        at: "22:00:00"
+        id: dirty
       - trigger: numeric_state
         entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
         below: 4
         for:
           minutes: 10
         id: clean
+      - trigger: time
+        at: "07:00:00"
+        id: clean
     actions:
       - choose:
           - conditions:
               - condition: trigger
                 id: dirty
+              - condition: time
+                after: "22:00:00"
+                before: "07:00:00"
+              # Checked again for the 22:00 trigger, which doesn't look at the air.
+              - condition: numeric_state
+                entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+                above: 9
+              # Off, so nobody is running it by hand.
               - condition: state
                 entity_id: switch.bedroom_grillplats_bedroom
                 state: "off"
             sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.bedroom_purifier_auto_on
               - action: switch.turn_on
                 target:
                   entity_id: switch.bedroom_grillplats_bedroom
@@ -64,12 +194,83 @@ automation:
               - condition: trigger
                 id: clean
               - condition: state
-                entity_id: switch.bedroom_grillplats_bedroom
+                entity_id: input_boolean.bedroom_purifier_auto_on
                 state: "on"
-              # Leave it on if a person turned it on from the app.
-              - condition: template
-                value_template: >-
-                  {{ states.switch.bedroom_grillplats_bedroom.context.user_id is none }}
+            sequence:
+              - action: switch.turn_off
+                target:
+                  entity_id: switch.bedroom_grillplats_bedroom
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.bedroom_purifier_auto_on
+
+  # The timer, and keeping the "on by the automation" flag true.
+  - id: bedroom_purifier_upkeep
+    alias: "Bedroom: purifier timer and hand-offs"
+    description: >-
+      Turns the bedroom purifier off when its timer ends (or hands it to the
+      night automation if the air is still bad), and clears the timer and the
+      automation's flag whenever the plug goes off.
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.bedroom_purifier
+        id: timer_done
+      # From "on" only: a plug coming back from unavailable as off is not news.
+      - trigger: state
+        entity_id: switch.bedroom_grillplats_bedroom
+        from: "on"
+        to: "off"
+        id: plug_off
+      # "Auto at night" switched off while the automation had it running.
+      - trigger: state
+        entity_id: automation.bedroom_purifier_follows_pm2_5
+        from: "on"
+        to: "off"
+        id: auto_off
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: timer_done
+            sequence:
+              - if:
+                  - condition: time
+                    after: "22:00:00"
+                    before: "07:00:00"
+                  - condition: state
+                    entity_id: automation.bedroom_purifier_follows_pm2_5
+                    state: "on"
+                  - condition: numeric_state
+                    entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+                    above: 9
+                then:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.bedroom_purifier_auto_on
+                else:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: switch.bedroom_grillplats_bedroom
+          - conditions:
+              - condition: trigger
+                id: plug_off
+            sequence:
+              - action: timer.cancel
+                target:
+                  entity_id: timer.bedroom_purifier
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.bedroom_purifier_auto_on
+          - conditions:
+              - condition: trigger
+                id: auto_off
+              - condition: state
+                entity_id: input_boolean.bedroom_purifier_auto_on
+                state: "on"
             sequence:
               - action: switch.turn_off
                 target:

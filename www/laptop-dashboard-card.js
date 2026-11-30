@@ -21,6 +21,9 @@
 //   lights, switches           homeassistant.toggle; brightness light.turn_on
 //   vacuum                     vacuum.start / vacuum.return_to_base
 //   unit rate                  input_number.set_value (packages/energy.yaml)
+//   purifier                   script.bedroom_purifier_run with `minutes`
+//                              (0 = no timer), script.bedroom_purifier_stop;
+//                              "Auto at night" toggles the night automation
 //
 // The Steam Machine has no integration; its plug's power says when it's on.
 // Its plug switch is left out on purpose: off would cut power mid-session.
@@ -392,6 +395,12 @@ class LaptopDashboardCard extends HTMLElement {
       if (on.length) this._hass.callService('homeassistant', 'turn_off', { entity_id: on });
     } else if (action === 'vacuum') {
       this._hass.callService('vacuum', el.dataset.service, { entity_id: el.dataset.entity });
+    } else if (action === 'purifier') {
+      // The script's name is its service; `minutes` reaches it as a variable.
+      const script = this._config.purifier.run_entity.split('.')[1];
+      this._hass.callService('script', script, { minutes: Number(el.dataset.minutes) });
+    } else if (action === 'purifier-stop') {
+      this._hass.callService('script', 'turn_on', { entity_id: this._config.purifier.stop_entity });
     }
   }
 
@@ -735,8 +744,47 @@ class LaptopDashboardCard extends HTMLElement {
     const chart = figure('Last 24 hours', legend(series), this._chartState('rooms24')
       || lineChart(this._data.rooms24.value, series, { unit: '°', label: 'Room temperatures and the heating target over the last 24 hours' }));
 
-    return ['Home', lede, aside, `<div class="grid">${heating}${rooms}${lights}
+    return ['Home', lede, aside, `<div class="grid">${heating}${rooms}${lights}${this._purifier()}
       <div class="grid full" style="--min: 240px">${summaries}</div>${chart}</div>`];
+  }
+
+  // The bedroom purifier (packages/bedroom_purifier.yaml): run it for a while
+  // or until stopped, and the night automation's on/off. The status line is
+  // the package's sensor, so every dashboard words it the same.
+  _purifier() {
+    const p = this._config.purifier;
+    if (!p) return '';
+    const plug = this._state(p.switch_entity);
+    const offline = !plug || !['on', 'off'].includes(plug.state);
+    const on = plug?.state === 'on';
+    const timer = this._state(p.timer_entity);
+    const active = timer?.state === 'active';
+    const running = active ? durationMinutes(timer.attributes.duration) : null;
+    const left = active && timer.attributes.finishes_at
+      ? Math.max(1, Math.ceil((new Date(timer.attributes.finishes_at).getTime() - Date.now()) / 60000)) : null;
+    const status = this._value(p.status_entity) ?? (offline ? 'Plug offline' : on ? 'On' : 'Off');
+    const pm = num(this._value(p.pm25_entity));
+    const power = num(this._value(p.power_entity));
+    const auto = this._state(p.auto_entity);
+    const off = offline ? 'disabled' : '';
+    const timers = (p.minutes || [30, 60, 120]).map((m) => `<button class="${running === m ? 'primary' : ''}"
+      data-action="purifier" data-minutes="${m}" ${off}>${esc(minutesText(m))}</button>`).join('');
+    const facts = [p.room ? `${p.room} PM2.5 ${pm === null ? '—' : `${pm.toFixed(0)} µg/m³`}` : '',
+      on && power !== null ? `${power.toFixed(1)} W` : ''].filter(Boolean).join(' · ');
+    return `<section class="card" aria-label="${esc(p.name || 'Air purifier')}">
+      <div class="title-row"><h2>${esc(p.name || 'Air purifier')}</h2>
+        <span class="pill ${on ? 'on' : offline ? 'bad' : ''}">${offline ? 'Offline' : on ? 'On' : 'Off'}</span></div>
+      <div class="stack"><span class="strong">${esc(status)}${left === null ? '' : ` · ${esc(minutesText(left))} left`}</span>
+        <span class="note">${esc(facts)}</span></div>
+      <div class="trio">${timers}</div>
+      <div class="pair">
+        <button class="${on && running === null ? 'primary' : ''}" data-action="purifier" data-minutes="0" ${off}>On, no timer</button>
+        <button data-action="purifier-stop" ${on ? '' : 'disabled'}>Off</button>
+      </div>
+      ${auto ? `<div class="switch-row"><span class="stack"><span>Auto at night</span>
+        <span class="small muted">22:00–07:00, when PM2.5 reaches 10</span></span>
+        ${switchButton(auto.state === 'on', p.auto_entity, 'Auto at night')}</div>` : ''}
+    </section>`;
   }
 
   _catSummary() {
@@ -1105,7 +1153,9 @@ class LaptopDashboardCard extends HTMLElement {
         <span class="stack grow"><span class="strong">${esc(title)}</span><span class="note clip">${esc(detail)}</span></span>
         <span class="strong">${esc(value)}</span><span class="muted" aria-hidden="true">›</span></a>`).join('')}</div>`;
 
-    return ['Home', this._issues(), aside, `<div class="column">${heating}${lights}${rooms}${house}</div>`];
+    const purifier = c.purifier ? `<h2 class="section">Purifier</h2>${this._purifier()}` : '';
+
+    return ['Home', this._issues(), aside, `<div class="column">${heating}${lights}${purifier}${rooms}${house}</div>`];
   }
 
   // Today's blocks as one bar, with the hour each starts under it.
@@ -1552,6 +1602,18 @@ function dayParts(blocks, setback) {
   return parts;
 }
 
+// 90 -> "1 h 30 min"; 60 -> "1 h"; 30 -> "30 min".
+function minutesText(minutes) {
+  if (minutes < 60) return `${minutes} min`;
+  return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
+}
+
+// A timer's duration attribute, "1:30:00", in minutes.
+function durationMinutes(text) {
+  const [h, m] = String(text || '').split(':').map(Number);
+  return Number.isFinite(h) ? h * 60 + (m || 0) : null;
+}
+
 function switchButton(on, entity, name) {
   return `<button class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(name)}"
     data-action="toggle" data-entity="${esc(entity)}"><span></span></button>`;
@@ -1754,6 +1816,8 @@ const STYLES = `
   button:disabled { opacity: .4; cursor: default; }
   button:active:not(:disabled) { filter: brightness(.92); }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .trio button { padding: 0 8px; }
   .round { width: 48px; height: 48px; border-radius: 24px; padding: 0; font-size: 24px; font-weight: 500; background: ${C.ground}; }
   .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .stepper.big .round { width: 56px; height: 56px; border-radius: 28px; font-size: 28px; }

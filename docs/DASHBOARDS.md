@@ -28,7 +28,9 @@ Entity IDs are in [ENTITIES.md](ENTITIES.md); the custom cards in
 - **Energy**: today's cost, usage and unit rate from the Hildebrand Glow feed
   (`energy-card.yaml`), plus 30 days of daily usage (not cost: see
   [ENTITIES.md](ENTITIES.md#energy--hildebrand-glow-dcc)).
-- **Air Quality**: CO₂ and PM2.5 from the Alpstuga monitor.
+- **Air Quality**: CO₂ and PM2.5 from the Alpstuga monitor, then the bedroom
+  **Purifier**: what it's doing, its timer, the Auto at night switch, its
+  watts, and tiles for 30 min / 1 hour / 2 hours, On (no timer) and Off.
 
 **Fountain**: the fountain stat card and today-vs-yesterday chart, 30 days of
 water drunk and drinking sessions, then **Litter Box**: today's visits, the
@@ -61,7 +63,8 @@ weather, with the Met Office's notes for the day under it when there are any
 server; hidden when there are none),
 the heating with −/+, Boost, Back to schedule, the boiler's time on today
 and today's schedule as a bar, the six rooms, eight small tiles (fountain, litter box, energy, air, washer,
-dryer, vacuum, network) and the lights as toggles. Light colours by day,
+dryer, vacuum, network), a purifier strip (what it's doing, then 30 min, 1 h,
+2 h, On and Off) and the lights as toggles. Light colours by day,
 dark and dim from 22:00 to 07:00.
 
 It is one card, `www/tablet-panel-card.js` (see [CARDS.md](CARDS.md)), on a
@@ -72,7 +75,8 @@ HA's header and sidebar, so the same dashboard opens normally elsewhere.
 ## Laptop
 
 Seven pages for checking and changing things at a desk, with a sidebar of
-their own: **Home** (heating controls, rooms, lights, a summary of each other
+their own: **Home** (heating controls, rooms, lights, the bedroom purifier
+with its timers, On, Off and Auto at night, a summary of each other
 page, 24 hours of room temperatures), **Heating** (controls, the live switch,
 what the controller sees and computes, 24 hours of target vs bedroom vs
 computed vs what tado is set to, shaded where the boiler was on, 31 days of
@@ -133,7 +137,8 @@ on no page on purpose: off would cut the machine's power mid-session.
 
 The laptop's pages with `layout: phone`: no sidebar and one column. Home
 follows the phone design: the heating with −/+, today's schedule as a bar and
-Boost / Back to schedule, the lights as a two-column grid, the rooms, and a
+Boost / Back to schedule, the lights as a two-column grid, the purifier (the
+laptop's card), the rooms, and a
 House list (cat, energy, appliances, network, lights) leading to the other
 pages, each of which has a "‹ Home" link back. Open
 `/dashboard-phone/home?kiosk`, or set it as the companion app's default

@@ -16,6 +16,8 @@
 //   Boost        timer.start / timer.cancel on the boost timer
 //   Back to schedule   the heating_resume script
 //   Lights       homeassistant.toggle
+//   Purifier     script.bedroom_purifier_run with `minutes` (0 = no timer),
+//                script.bedroom_purifier_stop (packages/bedroom_purifier.yaml)
 //
 // Deployed by CI: HA pulls www/*.js into /config/www/repo/ and `ha.py
 // deploy` points the dashboard resource at it with a ?v=<hash> that changes
@@ -170,6 +172,12 @@ class TabletPanelCard extends HTMLElement {
       this._hass.callService('script', 'turn_on', { entity_id: h.resume_entity });
     } else if (action === 'toggle') {
       this._hass.callService('homeassistant', 'toggle', { entity_id: button.dataset.entity });
+    } else if (action === 'purifier') {
+      // The script's name is its service; `minutes` reaches it as a variable.
+      const script = this._config.purifier.run_entity.split('.')[1];
+      this._hass.callService('script', script, { minutes: Number(button.dataset.minutes) });
+    } else if (action === 'purifier-stop') {
+      this._hass.callService('script', 'turn_on', { entity_id: this._config.purifier.stop_entity });
     }
   }
 
@@ -210,6 +218,7 @@ class TabletPanelCard extends HTMLElement {
         ${this._heating(t)}
         ${this._rooms()}
         ${this._tiles()}
+        ${this._purifier()}
         ${this._lights()}
       </div>`;
   }
@@ -437,6 +446,33 @@ class TabletPanelCard extends HTMLElement {
     </section>`;
   }
 
+  // One strip: what the purifier is doing, and its timers, On and Off.
+  _purifier() {
+    const p = this._config.purifier;
+    if (!p) return '';
+    const plug = this._state(p.switch_entity);
+    const offline = !plug || !['on', 'off'].includes(plug.state);
+    const on = plug?.state === 'on';
+    const timer = this._state(p.timer_entity);
+    const active = timer?.state === 'active';
+    const [h, m] = String(timer?.attributes.duration || '').split(':').map(Number);
+    const running = active && Number.isFinite(h) ? h * 60 + (m || 0) : null;
+    const left = active && timer.attributes.finishes_at
+      ? Math.max(1, Math.ceil((new Date(timer.attributes.finishes_at).getTime() - Date.now()) / 60000)) : null;
+    const status = this._value(p.status_entity) ?? (offline ? 'Plug offline' : on ? 'On' : 'Off');
+    const off = offline ? 'disabled' : '';
+    const label = (n) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60}` : `${n / 60} h`);
+    const buttons = (p.minutes || [30, 60, 120]).map((n) => `<button class="${running === n ? 'on' : ''}"
+      data-action="purifier" data-minutes="${n}" ${off}>${esc(label(n))}</button>`).join('');
+    return `<section class="tile purifier" aria-label="Air purifier">
+      <div class="pur-info"><span class="label">Purifier</span>
+        <span class="pur-status ${on ? 'lit' : ''}">${esc(status)}${left === null ? '' : ` · ${left} min left`}</span></div>
+      <div class="pur-buttons">${buttons}
+        <button class="${on && running === null ? 'on' : ''}" data-action="purifier" data-minutes="0" ${off}>On</button>
+        <button data-action="purifier-stop" ${on ? '' : 'disabled'}>Off</button></div>
+    </section>`;
+  }
+
   _lights() {
     const lights = this._config.lights || [];
     if (!lights.length) return '';
@@ -547,6 +583,14 @@ function styles(t) {
   .small .label { font-size: 12px; }
   .tile-value { font-size: 30px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lines { font-size: 14px; line-height: 1.35; overflow: hidden; }
+
+  .purifier { display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 18px; }
+  .pur-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pur-status { font-size: 16px; color: ${t.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pur-status.lit { color: ${t.heat}; }
+  .pur-buttons { display: flex; gap: 8px; flex: none; }
+  .pur-buttons button { min-height: 52px; min-width: 64px; padding: 0 12px; border-radius: 12px; font-size: 16px; }
+  .pur-buttons button.on { border-color: ${t.heat}; color: ${t.heat}; }
 
   .lights { display: flex; flex-direction: column; gap: 8px; }
   .lights .label { padding: 0 4px; }

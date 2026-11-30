@@ -183,6 +183,92 @@ views:
               detail: 1
               name: { type: entity }
 
+            # The purifier on the bedroom's GRILLPLATS plug
+            # (packages/bedroom_purifier.yaml). The tiles call the same scripts
+            # as the other dashboards; "Auto at night" is the night
+            # automation's own on/off.
+            - type: heading
+              heading: Purifier
+              heading_style: subtitle
+              icon: mdi:air-purifier
+            - type: entities
+              entities:
+                - entity: sensor.bedroom_purifier_status
+                  name: Now
+                - entity: timer.bedroom_purifier
+                  name: Timer
+                - entity: automation.bedroom_purifier_follows_pm2_5
+                  name: Auto at night
+                  icon: mdi:weather-night
+                - entity: sensor.bedroom_grillplats_bedroom_power
+                  name: Power
+            - type: grid
+              columns: 3
+              square: false
+              cards:
+                - type: tile
+                  entity: script.bedroom_purifier_run
+                  name: 30 min
+                  icon: mdi:timer-sand
+                  vertical: true
+                  hide_state: true
+                  tap_action: &run30
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_run
+                    data:
+                      minutes: 30
+                  icon_tap_action: *run30
+                - type: tile
+                  entity: script.bedroom_purifier_run
+                  name: 1 hour
+                  icon: mdi:timer-outline
+                  vertical: true
+                  hide_state: true
+                  tap_action: &run60
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_run
+                    data:
+                      minutes: 60
+                  icon_tap_action: *run60
+                - type: tile
+                  entity: script.bedroom_purifier_run
+                  name: 2 hours
+                  icon: mdi:timer-plus-outline
+                  vertical: true
+                  hide_state: true
+                  tap_action: &run120
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_run
+                    data:
+                      minutes: 120
+                  icon_tap_action: *run120
+            - type: grid
+              columns: 2
+              square: false
+              cards:
+                - type: tile
+                  entity: script.bedroom_purifier_run
+                  name: On, no timer
+                  icon: mdi:air-purifier
+                  vertical: true
+                  hide_state: true
+                  tap_action: &run0
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_run
+                    data:
+                      minutes: 0
+                  icon_tap_action: *run0
+                - type: tile
+                  entity: script.bedroom_purifier_stop
+                  name: "Off"
+                  icon: mdi:air-purifier-off
+                  vertical: true
+                  hide_state: true
+                  tap_action: &purifier_off
+                    action: perform-action
+                    perform_action: script.bedroom_purifier_stop
+                  icon_tap_action: *purifier_off
+
   # ══════════════════════════════ FOUNTAIN ════════════════════════════
   # Both cards are pulled straight from the maintained copies at the repo
   # root, so the standalone versions and this dashboard can't drift apart.

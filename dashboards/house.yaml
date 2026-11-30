@@ -206,3 +206,20 @@ steam:
   energy_entity: sensor.grillplats_plug_energy
   on_above: 5
   note: Gaming and media centre, on the GRILLPLATS plug.
+
+# The bedroom air purifier, on a GRILLPLATS plug (packages/bedroom_purifier.yaml).
+# Home has its controls: a timer (`minutes`), on until stopped, off, and the
+# night automation's own switch as "Auto at night". The scripts do the work,
+# so every dashboard behaves the same.
+purifier:
+  name: Air purifier
+  room: Bedroom
+  status_entity: sensor.bedroom_purifier_status
+  switch_entity: switch.bedroom_grillplats_bedroom
+  power_entity: sensor.bedroom_grillplats_bedroom_power
+  timer_entity: timer.bedroom_purifier
+  auto_entity: automation.bedroom_purifier_follows_pm2_5
+  pm25_entity: sensor.alpstuga_air_quality_monitor_pm2_5
+  run_entity: script.bedroom_purifier_run
+  stop_entity: script.bedroom_purifier_stop
+  minutes: [30, 60, 120]

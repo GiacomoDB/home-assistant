@@ -85,6 +85,16 @@ views:
           dns_queries_entity: sensor.adguard_home_dns_queries
           dns_blocked_ratio_entity: sensor.adguard_home_dns_queries_blocked_ratio
 
+        # The bedroom air purifier (packages/bedroom_purifier.yaml): a strip
+        # above the lights with its timers, On and Off.
+        purifier:
+          status_entity: sensor.bedroom_purifier_status
+          switch_entity: switch.bedroom_grillplats_bedroom
+          timer_entity: timer.bedroom_purifier
+          run_entity: script.bedroom_purifier_run
+          stop_entity: script.bedroom_purifier_stop
+          minutes: [30, 60, 120]
+
         # The router's WAN status: an alert when the internet is down.
         internet_entity: binary_sensor.icotera_router_wan_status
         # The VPS: an alert when it isn't answering or something on it is down.

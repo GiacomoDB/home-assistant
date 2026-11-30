@@ -123,8 +123,9 @@ This device also provides the Bedroom temperature and humidity above.
 
 The bedroom air purifier is on a GRILLPLATS plug, `switch.bedroom_grillplats_bedroom`
 (power in `sensor.bedroom_grillplats_bedroom_power`). `packages/bedroom_purifier.yaml`
-switches it from the PM2.5 reading. The `air_quality` sensor is deliberately not
-used, because its "poor" comes from CO₂, which a purifier can't lower.
+runs it at night from the PM2.5 reading, and the dashboards control it through
+its scripts. The `air_quality` sensor is deliberately not used, because its
+"poor" comes from CO₂, which a purifier can't lower.
 
 ---
 
@@ -152,6 +153,11 @@ will not exist until those are installed (see [SETUP.md](SETUP.md#packages-autom
 | `binary_sensor.cat_in_litter_box` | `packages/litter_box.yaml` | The Myggspray occupancy sensor with a 10-minute cooldown: stays `on` until the raw sensor has been clear for 10 minutes, so one visit is one `on` |
 | `sensor.matter_devices_unavailable` | `packages/thread_log.yaml` | How many Matter devices are offline; `devices` lists their names. A change triggers a Thread snapshot |
 | `sensor.litter_box_visits_today` | `packages/litter_box.yaml` | Visits since midnight — `on` transitions of `binary_sensor.cat_in_litter_box`, from `history_stats` |
+| `sensor.bedroom_purifier_status` | `packages/bedroom_purifier.yaml` | The purifier in one line ("On until 23:40", "Off · auto 22:00–07:00"); `mode` attribute: off, offline, timer, auto, manual |
+| `timer.bedroom_purifier` | `packages/bedroom_purifier.yaml` | A run started for a set time; when it finishes the purifier goes off |
+| `input_boolean.bedroom_purifier_auto_on` | `packages/bedroom_purifier.yaml` | Not a control: on while the night automation is why the purifier is running |
+| `script.bedroom_purifier_run` / `script.bedroom_purifier_stop` | `packages/bedroom_purifier.yaml` | What every dashboard calls: run (`minutes`, 0 = no timer) and stop |
+| `automation.bedroom_purifier_follows_pm2_5` | `packages/bedroom_purifier.yaml` | The night automation; its on/off is "Auto at night" on the dashboards |
 | `schedule.heating` | `packages/heating.yaml` | Heating blocks. While a block is on, its `target` attribute is the bedroom's target |
 | `sensor.heating_status` | `packages/heating.yaml` | One line for the dashboard: what is in charge and until when, e.g. "Bedroom at 20.5 °C until 22:00" |
 | `sensor.heating_desired_target` | `packages/heating.yaml` | The manual target during a hold, else the current block's target, or the setback outside blocks |

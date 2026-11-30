@@ -89,13 +89,23 @@ temperature. It needs an API key, one of three secrets
 
 ## Bedroom purifier — `bedroom_purifier.yaml`
 
-The purifier is powered through a GRILLPLATS plug, and the plug follows the
-Alpstuga monitor's PM2.5 reading. It goes on at 10 µg/m³ or more for 2
-minutes and off at 3 or less for 10 minutes. It ignores the monitor's "air
-quality" sensor, which reads poor most nights because of CO₂, and a purifier
-doesn't lower CO₂. If you turn it on from the HA app, it stays on until you
-turn it off. The purifier itself has to be left switched on, so it starts
-when the plug restores power.
+The purifier is powered through a GRILLPLATS plug. By hand, every dashboard
+runs it for 30 minutes, 1 hour or 2 hours (`timer.bedroom_purifier`), on with
+no timer, or off, through `script.bedroom_purifier_run` (`minutes`, 0 = no
+timer) and `script.bedroom_purifier_stop`.
+
+By itself it runs only at night, 22:00–07:00. It goes on when the Alpstuga
+monitor reads PM2.5 at 10 µg/m³ or more for 2 minutes (or at 22:00 if the air
+is already that bad), and off at 3 or less for 10 minutes or at 07:00. It only
+turns off what it turned on itself (`input_boolean.bedroom_purifier_auto_on`),
+so a run started by hand, from a dashboard or the plug's button, is left alone.
+A timer that ends at night with the air still bad hands the purifier to the
+automation instead of switching it off. "Auto at night" on the dashboards is
+the automation's own on/off.
+
+It ignores the monitor's "air quality" sensor, which reads poor most nights
+because of CO₂, and a purifier doesn't lower CO₂. The purifier itself has to
+be left switched on, so it starts when the plug restores power.
 
 ## Thread flight recorder — `thread_log.yaml`
 
