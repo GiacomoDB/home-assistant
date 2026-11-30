@@ -1,0 +1,76 @@
+# Bedroom air purifier, run by the Alpstuga monitor's PM2.5 reading.
+#
+# The purifier has no smarts of its own in HA: it sits on a GRILLPLATS plug
+# (switch.bedroom_grillplats_bedroom) and this cuts or restores its power. For
+# that to work the purifier must be left switched ON at its own button, so it
+# starts by itself when power comes back.
+#
+# WHY PM2.5 AND NOT THE "AIR QUALITY" SENSOR
+# The Alpstuga's sensor.alpstuga_air_quality_monitor_air_quality goes "poor"
+# most nights, and that is CO2 (around 1200 ppm with the door shut), not
+# particles: PM2.5 sits near 0 at the same time. A purifier filters particles
+# and does nothing for CO2, so following that sensor would run it all night for
+# no benefit. CO2 is fixed by opening a window.
+#
+# TUNING
+# In late November 2026 the bedroom sat at 0-1 ug/m3 overnight and 3-7 by day,
+# with one spike to 25 (11-27, morning). So:
+#   on   PM2.5 >= 10 for 2 min   -- above the normal daytime range
+#   off  PM2.5 <= 3 for 10 min   -- back to the usual baseline
+# The gap between the two stops it flapping around a single line. Readings are
+# whole numbers, hence `above: 9` and `below: 4`.
+#
+# MANUAL USE
+# Turning the plug on from the HA app (dashboard, phone) is a person's choice,
+# and the automation will not switch it off: a state change carries the
+# user_id of whoever asked for it, and the off branch only acts when there is
+# none. A press of the plug's own button carries no user, so that one is
+# treated like the automation's and the next clean reading turns it off.
+
+automation:
+  - id: bedroom_purifier_pm25
+    alias: "Bedroom: purifier follows PM2.5"
+    description: >-
+      Powers the bedroom air purifier's plug when the Alpstuga monitor reads
+      PM2.5 at 10 or more, and cuts it once the air is back to 3 or less.
+    mode: queued
+    max: 3
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+        above: 9
+        for:
+          minutes: 2
+        id: dirty
+      - trigger: numeric_state
+        entity_id: sensor.alpstuga_air_quality_monitor_pm2_5
+        below: 4
+        for:
+          minutes: 10
+        id: clean
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: dirty
+              - condition: state
+                entity_id: switch.bedroom_grillplats_bedroom
+                state: "off"
+            sequence:
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.bedroom_grillplats_bedroom
+          - conditions:
+              - condition: trigger
+                id: clean
+              - condition: state
+                entity_id: switch.bedroom_grillplats_bedroom
+                state: "on"
+              # Leave it on if a person turned it on from the app.
+              - condition: template
+                value_template: >-
+                  {{ states.switch.bedroom_grillplats_bedroom.context.user_id is none }}
+            sequence:
+              - action: switch.turn_off
+                target:
+                  entity_id: switch.bedroom_grillplats_bedroom

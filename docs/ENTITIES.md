@@ -121,6 +121,11 @@ This device also provides the Bedroom temperature and humidity above.
 | `sensor.alpstuga_air_quality_monitor_carbon_dioxide` | CO₂ ppm |
 | `sensor.alpstuga_air_quality_monitor_pm2_5` | PM2.5 |
 
+The bedroom air purifier is on a GRILLPLATS plug, `switch.bedroom_grillplats_bedroom`
+(power in `sensor.bedroom_grillplats_bedroom_power`). `packages/bedroom_purifier.yaml`
+switches it from the PM2.5 reading. The `air_quality` sensor is deliberately not
+used, because its "poor" comes from CO₂, which a purifier can't lower.
+
 ---
 
 ## Water leak

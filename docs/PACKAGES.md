@@ -87,6 +87,16 @@ API (`sensor.met_office_alerts`), which the tablet shows under the
 temperature. It needs an API key, one of three secrets
 ([SETUP.md](SETUP.md#secrets-on-ha)).
 
+## Bedroom purifier — `bedroom_purifier.yaml`
+
+The purifier is powered through a GRILLPLATS plug, and the plug follows the
+Alpstuga monitor's PM2.5 reading. It goes on at 10 µg/m³ or more for 2
+minutes and off at 3 or less for 10 minutes. It ignores the monitor's "air
+quality" sensor, which reads poor most nights because of CO₂, and a purifier
+doesn't lower CO₂. If you turn it on from the HA app, it stays on until you
+turn it off. The purifier itself has to be left switched on, so it starts
+when the plug restores power.
+
 ## Thread flight recorder — `thread_log.yaml`
 
 Every 15 minutes, and whenever a Matter device drops out or comes back,
