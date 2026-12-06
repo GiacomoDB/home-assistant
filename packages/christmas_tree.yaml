@@ -1,0 +1,226 @@
+# Christmas tree: the lights on a GRILLPLATS plug in the living room
+# (switch.living_room_grillplats_tree), on a schedule, with a BILRESA dual
+# button next to the tree to override it.
+#
+# The tree's lights must be left switched on at their own controller, so they
+# light up when the plug restores power. The plug's power-on behaviour is
+# "previous": after a power cut it comes back as it was.
+#
+# SCHEDULE (schedule.christmas_tree, every day)
+#   17:00-02:00   on (two blocks, 17:00-24:00 and 00:00-02:00: a block can't
+#                 cross midnight)
+#   05:00-07:00   on
+# automation.christmas_tree_schedule switches the plug at each edge of a block,
+# and only then. Its on/off is the dashboards' "Schedule" switch: turn it off
+# when the tree comes down, and the plug is left alone.
+#
+# BY HAND
+# Button 1 on the BILRESA (event.living_room_bilresa_tree_button_1), a single
+# press, toggles the tree; so do the dashboards' tiles and the plug's own
+# button. A change by hand holds until the next edge of a block, then the
+# schedule takes over again: off at 21:00 stays off until 05:00, on at 10:00
+# stays on until 02:00 (17:00 is an "on" edge, so it changes nothing).
+#
+# FOR AN HOUR
+# A double press of button 1 turns the tree on for an hour
+# (timer.christmas_tree), then hands it back to the schedule: on if a block is
+# running then, off if not. The schedule leaves the plug alone while the timer
+# runs, so a double press at 01:30 lasts until 02:30. Another double press
+# starts the hour again; turning the tree off any way cancels it. With the
+# schedule switched off, the tree just goes off when the hour is up.
+#
+# Button 2 and the long press are free.
+#
+# CHANGING THE TIMES
+# Edit the blocks below, and the same edges in the status sensor's EDGES.
+#
+# A PLUG THAT WAS OFFLINE
+# If the plug was unreachable when a block started or ended (Thread drops out
+# now and then), it's set to what the schedule says as soon as it's back. Only
+# then: a plug that comes back after a quiet spell keeps its state, override
+# included.
+#
+# A schedule change made here reaches HA on deploy, as a reload; the tree is
+# not switched until the next edge, so press the button if it's wrong now.
+
+timer:
+  christmas_tree:
+    name: Christmas tree hour
+    icon: mdi:timer-outline
+    # A timer running across a restart carries on; if it ran out while HA was
+    # down it finishes on start-up, which hands the tree back to the schedule.
+    restore: true
+
+schedule:
+  christmas_tree:
+    name: Christmas tree
+    icon: mdi:pine-tree
+    # Blocks may touch (to == next from) but not overlap; "24:00:00" ends a day.
+    monday: &every_day
+      - from: "00:00:00"
+        to: "02:00:00"
+      - from: "05:00:00"
+        to: "07:00:00"
+      - from: "17:00:00"
+        to: "24:00:00"
+    tuesday: *every_day
+    wednesday: *every_day
+    thursday: *every_day
+    friday: *every_day
+    saturday: *every_day
+    sunday: *every_day
+
+template:
+  - sensor:
+      # One line for every dashboard, so they all say the same thing.
+      # EDGES are the schedule's block edges, minus midnight. Not read from
+      # the schedule's next_event, which stops at 00:00 between two touching
+      # blocks: the tree would read "On until 00:00" all evening.
+      - name: Christmas tree status
+        unique_id: christmas_tree_status
+        icon: mdi:pine-tree
+        state: >-
+          {% set edges = ['02:00', '05:00', '07:00', '17:00'] %}
+          {% set later = edges | select('gt', now().strftime('%H:%M')) | list %}
+          {% set at = (later + edges) | first %}
+          {% set plug = states('switch.living_room_grillplats_tree') %}
+          {% set sched = states('schedule.christmas_tree') %}
+          {% set word = 'On' if plug == 'on' else 'Off' %}
+          {% set t = states.timer.christmas_tree %}
+          {% if plug not in ['on', 'off'] %}Plug offline
+          {% elif plug == 'on' and t and t.state == 'active' and t.attributes.finishes_at %}On for an hour · until {{ as_timestamp(t.attributes.finishes_at) | timestamp_custom('%H:%M') }}
+          {% elif not is_state('automation.christmas_tree_schedule', 'on') %}{{ word }} · schedule off
+          {% elif plug == sched %}{{ word }} until {{ at }}
+          {% else %}{{ word }} by hand · schedule resumes {{ at }}{% endif %}
+        attributes:
+          # offline | timer | schedule | manual | schedule_off, for the cards.
+          mode: >-
+            {% set plug = states('switch.living_room_grillplats_tree') %}
+            {% if plug not in ['on', 'off'] %}offline
+            {% elif plug == 'on' and is_state('timer.christmas_tree', 'active') %}timer
+            {% elif not is_state('automation.christmas_tree_schedule', 'on') %}schedule_off
+            {% elif plug == states('schedule.christmas_tree') %}schedule
+            {% else %}manual{% endif %}
+
+automation:
+  # The alias gives the entity automation.christmas_tree_schedule, which the
+  # dashboards and the status sensor use; keep it if the alias changes.
+  - id: christmas_tree_schedule
+    alias: "Christmas tree schedule"
+    description: >-
+      Switches the Christmas tree on and off at the edges of
+      schedule.christmas_tree (17:00-02:00 and 05:00-07:00). A change by hand
+      holds until the next edge; an hour from a double press holds to its end.
+      Switch this automation off when the tree comes down.
+    mode: queued
+    max: 5
+    triggers:
+      # Not from unavailable/unknown: a reload or a restart is not an edge.
+      - trigger: state
+        entity_id: schedule.christmas_tree
+        to:
+          - "on"
+          - "off"
+        not_from:
+          - unavailable
+          - unknown
+        id: edge
+      - trigger: state
+        entity_id: switch.living_room_grillplats_tree
+        from: unavailable
+        to:
+          - "on"
+          - "off"
+        id: back
+    conditions:
+      - condition: state
+        entity_id: schedule.christmas_tree
+        state:
+          - "on"
+          - "off"
+      # The hour from a double press: the timer hands it back when it ends.
+      - condition: state
+        entity_id: timer.christmas_tree
+        state: idle
+      # A plug that's back: only if an edge passed while it was away (the
+      # schedule changed after the plug went unavailable).
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'edge'
+             or states.schedule.christmas_tree.last_changed > trigger.from_state.last_changed }}
+    actions:
+      - action: "switch.turn_{{ states('schedule.christmas_tree') }}"
+        target:
+          entity_id: switch.living_room_grillplats_tree
+
+  - id: christmas_tree_button
+    alias: "Christmas tree button"
+    description: >-
+      Button 1 on the BILRESA by the tree: a single press toggles it until the
+      schedule's next edge; a double press turns it on for an hour, then hands
+      it back to the schedule.
+    mode: queued
+    max: 5
+    triggers:
+      # An event entity's state is the time of its last event. Not from
+      # unavailable: a button coming back online replays its last event.
+      - trigger: state
+        entity_id: event.living_room_bilresa_tree_button_1
+        not_from: unavailable
+        not_to:
+          - unavailable
+          - unknown
+        id: press
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.christmas_tree
+        id: hour_done
+      # From "on" only: a plug coming back from unavailable as off is not news.
+      - trigger: state
+        entity_id: switch.living_room_grillplats_tree
+        from: "on"
+        to: "off"
+        id: plug_off
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: press
+              - condition: template
+                value_template: "{{ trigger.to_state.attributes.event_type == 'multi_press_1' }}"
+            sequence:
+              - action: switch.toggle
+                target:
+                  entity_id: switch.living_room_grillplats_tree
+          - conditions:
+              - condition: trigger
+                id: press
+              - condition: template
+                value_template: "{{ trigger.to_state.attributes.event_type == 'multi_press_2' }}"
+            sequence:
+              - action: timer.start
+                target:
+                  entity_id: timer.christmas_tree
+                data:
+                  duration: "01:00:00"
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.living_room_grillplats_tree
+          # Back to the schedule; off if the schedule is switched off.
+          - conditions:
+              - condition: trigger
+                id: hour_done
+            sequence:
+              - action: >-
+                  switch.turn_{{ 'on' if is_state('automation.christmas_tree_schedule', 'on')
+                                    and is_state('schedule.christmas_tree', 'on') else 'off' }}
+                target:
+                  entity_id: switch.living_room_grillplats_tree
+          - conditions:
+              - condition: trigger
+                id: plug_off
+            sequence:
+              - action: timer.cancel
+                target:
+                  entity_id: timer.christmas_tree

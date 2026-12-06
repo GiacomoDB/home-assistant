@@ -87,6 +87,11 @@ energy:
       energy_entity: sensor.bedroom_grillplats_bedroom_energy
       power_entity: sensor.bedroom_grillplats_bedroom_power
       colour: "#5B8C3A"
+    # The Christmas tree's GRILLPLATS plug (packages/christmas_tree.yaml).
+    - name: Tree
+      energy_entity: sensor.living_room_grillplats_tree_energy
+      power_entity: sensor.living_room_grillplats_tree_power
+      colour: "#A61E4D"
 
 appliances:
   machines:
@@ -175,15 +180,10 @@ lights:
     kind: TP-Link plug
     fix: &tplink "If the plug has power, HA has lost its sign-in: Settings → Devices & services → TP-Link → Reconfigure."
   - name: Tree
-    entity: switch.tree
+    entity: switch.living_room_grillplats_tree
     icon: mdi:pine-tree
-    kind: TP-Link plug
-    fix: *tplink
-  - name: Entrance
-    entity: switch.kettelinch
-    icon: mdi:coach-lamp
-    kind: TP-Link plug
-    fix: *tplink
+    kind: IKEA plug (Matter), on a schedule
+    fix: "Usually unplugged or off at the wall. Power it back and HA finds it again within a minute or two."
   - name: Lampada Cucina
     entity: light.kajplats_e27_ws_globe_1521lm
     icon: mdi:countertop

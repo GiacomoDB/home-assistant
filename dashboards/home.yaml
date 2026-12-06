@@ -280,6 +280,43 @@ views:
                     perform_action: script.bedroom_purifier_stop
                   icon_tap_action: *purifier_off
 
+            # ──────────────────────── CHRISTMAS TREE ──────────────────────
+            # The tree's GRILLPLATS plug (packages/christmas_tree.yaml):
+            # 17:00-02:00 and 05:00-07:00. The tile, the BILRESA by the tree
+            # and the plug's own button override it until the schedule's next
+            # edge; "Schedule" is the automation's own on/off, for when the
+            # tree comes down.
+            - type: heading
+              heading: Christmas tree
+              heading_style: title
+              icon: mdi:pine-tree
+            - type: tile
+              entity: switch.living_room_grillplats_tree
+              name: Tree
+              icon: mdi:pine-tree
+              color: green
+              tap_action:
+                action: toggle
+            - type: entities
+              entities:
+                - entity: sensor.christmas_tree_status
+                  name: Now
+                - entity: automation.christmas_tree_schedule
+                  name: Schedule
+                  icon: mdi:calendar-clock
+                - entity: sensor.living_room_grillplats_tree_power
+                  name: Power
+            - type: statistics-graph
+              title: Tree energy per day
+              days_to_show: 30
+              period: day
+              chart_type: bar
+              stat_types:
+                - change
+              entities:
+                - entity: sensor.living_room_grillplats_tree_energy
+                  name: Tree
+
   # ══════════════════════════════ FOUNTAIN ════════════════════════════
   # Both cards are pulled straight from the maintained copies at the repo
   # root, so the standalone versions and this dashboard can't drift apart.
@@ -874,13 +911,10 @@ views:
                   show_icon: true
                   show_state: true
                 - type: button
-                  entity: switch.tree
+                  entity: switch.living_room_grillplats_tree
+                  name: Tree
+                  icon: mdi:pine-tree
                   color: green
-                  show_name: true
-                  show_icon: true
-                  show_state: true
-                - type: button
-                  entity: switch.kettelinch
                   show_name: true
                   show_icon: true
                   show_state: true

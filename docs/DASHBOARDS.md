@@ -32,6 +32,9 @@ Entity IDs are in [ENTITIES.md](ENTITIES.md); the custom cards in
   **Purifier**: what it's doing, its timer, the Auto at night switch, its
   watts, the filter's running hours with a New filter fitted button, and
   tiles for 30 min / 1 hour / 2 hours, On (no timer) and Off.
+- **Christmas tree**: a tile that switches it, what it's doing ("On until
+  02:00", "Off by hand · schedule resumes 05:00"), the Schedule switch, its
+  watts and 30 days of kWh (`packages/christmas_tree.yaml`).
 
 **Fountain**: the fountain stat card and today-vs-yesterday chart, 30 days of
 water drunk and drinking sessions, then **Litter Box**: today's visits, the
@@ -100,7 +103,7 @@ viewer's own connection. Open `/dashboard-laptop/home?kiosk` to hide HA's
 header; the card's sidebar keeps the `?kiosk` from page to page.
 
 Energy is only what measures itself (washer, dryer, vacuum, the Steam
-Machine's and the purifier's GRILLPLATS plugs): there's no smart meter, and the Glow feed's daily totals came out
+Machine's, the purifier's and the Christmas tree's GRILLPLATS plugs): there's no smart meter, and the Glow feed's daily totals came out
 below what the washer and dryer alone used, so the laptop shows no house
 total. The rate is `input_number.electricity_unit_rate` (`packages/energy.yaml`).
 

@@ -109,11 +109,8 @@ views:
             entity: switch.big_light
             icon: mdi:ceiling-light
           - name: Tree
-            entity: switch.tree
+            entity: switch.living_room_grillplats_tree
             icon: mdi:pine-tree
-          - name: Entrance
-            entity: switch.kettelinch
-            icon: mdi:coach-lamp
           - name: Lampada Cucina
             entity: light.kajplats_e27_ws_globe_1521lm
             icon: mdi:countertop

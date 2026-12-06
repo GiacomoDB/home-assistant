@@ -170,6 +170,11 @@ will not exist until those are installed (see [SETUP.md](SETUP.md#packages-autom
 | `sensor.bedroom_pm2_5_average_2_h` | `packages/bedroom_air.yaml` | Time-weighted PM2.5 over the last 2 hours; read by the 21:30 pre-clean |
 | `sensor.bedroom_co2_peak_9_h` / `sensor.bedroom_pm2_5_peak_9_h` | `packages/bedroom_air.yaml` | Highest reading in the last 9.5 hours; at 07:30 that's the night |
 | `sensor.bedroom_purifier_last_night` | `packages/bedroom_air.yaml` | Hours the purifier really ran 22:00–07:00 last night (`history_stats`) |
+| `schedule.christmas_tree` | `packages/christmas_tree.yaml` | The tree's on blocks: 17:00–02:00 and 05:00–07:00, every day |
+| `automation.christmas_tree_schedule` | `packages/christmas_tree.yaml` | Switches the tree at each edge of a block; its on/off is "Schedule" on the dashboards |
+| `automation.christmas_tree_button` | `packages/christmas_tree.yaml` | Button 1 on the BILRESA by the tree: single press toggles it, double press turns it on for an hour; also ends that hour |
+| `timer.christmas_tree` | `packages/christmas_tree.yaml` | The hour from a double press; the schedule leaves the tree alone while it runs, and takes it back when it ends |
+| `sensor.christmas_tree_status` | `packages/christmas_tree.yaml` | The tree in one line ("On until 02:00", "Off by hand · schedule resumes 05:00"); `mode` attribute: timer, schedule, manual, schedule_off, offline |
 | `schedule.heating` | `packages/heating.yaml` | Heating blocks. While a block is on, its `target` attribute is the bedroom's target |
 | `sensor.heating_status` | `packages/heating.yaml` | One line for the dashboard: what is in charge and until when, e.g. "Bedroom at 20.5 °C until 22:00" |
 | `sensor.heating_desired_target` | `packages/heating.yaml` | The manual target during a hold, else the current block's target, or the setback outside blocks |
@@ -238,7 +243,7 @@ python scripts/ha.py entities battery
 ```
 
 Battery-powered devices in this instance: the IKEA Timmerflotte temp/humidity
-sensors, the Bilresa scroll wheels, the tado Smart Thermostat and Wireless
+sensors, the Bilresa scroll wheels and the Bilresa dual button by the tree, the tado Smart Thermostat and Wireless
 Temperature Sensor, and the Alpstuga monitor.
 
 A battery sensor that is `unavailable` or `unknown` is listed under **Not
@@ -336,8 +341,8 @@ directory. Only the dashboard reading it lives here.
 | Entity ID | Notes |
 |---|---|
 | `switch.big_light` | |
-| `switch.tree` | rendered green on the dashboard |
-| `switch.kettelinch` | |
+| `switch.living_room_grillplats_tree` | The Christmas tree, on a GRILLPLATS plug (Matter); rendered green. Power and energy: `sensor.living_room_grillplats_tree_power`, `sensor.living_room_grillplats_tree_energy` (on the Energy page). Replaced the TP-Link `switch.tree` in December 2026 |
+| `event.living_room_bilresa_tree_button_1` / `_2` | The BILRESA dual button by the tree. Button 1: single press toggles the tree, double press turns it on for an hour. Button 2: unassigned |
 | `switch.lampadina` | |
 | `light.kajplats_e27_ws_globe_1521lm` | full `light` card, brightness control |
 | `light.kajplats_e14_ws_globe_806lm` | full `light` card, brightness control |

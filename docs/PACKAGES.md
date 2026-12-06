@@ -123,6 +123,30 @@ It ignores the monitor's "air quality" sensor, which reads poor most nights
 because of CO₂, and a purifier doesn't lower CO₂. The purifier itself has to
 be left switched on, so it starts when the plug restores power.
 
+## Christmas tree — `christmas_tree.yaml`
+
+The tree's lights are on a GRILLPLATS plug in the living room
+(`switch.living_room_grillplats_tree`). `schedule.christmas_tree` has it on
+17:00–02:00 and 05:00–07:00 every day, and
+`automation.christmas_tree_schedule` switches the plug at each edge of a block
+and at no other time.
+
+A single press of button 1 on the BILRESA dual button by the tree toggles it;
+so do the dashboards and the plug's own button. A change by hand holds until
+the next edge, then the schedule takes over again. A double press turns it on
+for an hour (`timer.christmas_tree`) and then hands it back to the schedule:
+on if a block is running, off if not. The schedule doesn't switch the plug
+while that hour runs, so a double press at 01:30 lasts until 02:30. Button 2
+and the long press are unassigned.
+
+If the plug was offline at an edge, it's set to the schedule as soon as it's
+back. The schedule's on/off is the dashboards' "Schedule" switch: off when the
+tree comes down. `sensor.christmas_tree_status` says it in one line; changing
+the times means changing the blocks and the `edges` list in that sensor.
+
+The tree's own lights must be left on at their controller, so they light when
+the plug restores power.
+
 ## Thread flight recorder — `thread_log.yaml`
 
 Every 15 minutes, and whenever a Matter device drops out or comes back,
