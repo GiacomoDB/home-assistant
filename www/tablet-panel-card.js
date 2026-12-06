@@ -288,6 +288,12 @@ class TabletPanelCard extends HTMLElement {
     // The bedroom purifier on but not running, or its filter due.
     const purifier = this._state(this._config.purifier?.attention_entity);
     if (purifier?.state === 'on') items.push(['mdi:air-purifier', 'Purifier', String(purifier.attributes.detail || 'needs a look').trim()]);
+    // `attention`: any other binary sensor that's on when something needs a
+    // look, with the reason in its `detail` (e.g. the Christmas tree dark).
+    for (const a of this._config.attention || []) {
+      const st = this._state(a.entity);
+      if (st?.state === 'on') items.push([a.icon || 'mdi:alert-circle-outline', a.name, String(st.attributes.detail || 'needs a look').trim()]);
+    }
     if (!items.length) return '';
     return items.map(([name, title, detail]) => `<div class="alert" role="status">
       ${icon(name)}<strong>${esc(title)}</strong><span>${esc(detail)}</span></div>`).join('');

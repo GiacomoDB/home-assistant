@@ -98,6 +98,12 @@ views:
           # filter is due.
           attention_entity: binary_sensor.bedroom_purifier_attention
 
+        # Other warnings: shown while the entity is on, with its `detail`.
+        attention:
+          - name: Christmas tree
+            icon: mdi:pine-tree-variant-outline
+            entity: binary_sensor.christmas_tree_lights_off
+
         # The router's WAN status: an alert when the internet is down.
         internet_entity: binary_sensor.icotera_router_wan_status
         # The VPS: an alert when it isn't answering or something on it is down.

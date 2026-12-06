@@ -175,6 +175,7 @@ will not exist until those are installed (see [SETUP.md](SETUP.md#packages-autom
 | `automation.christmas_tree_button` | `packages/christmas_tree.yaml` | Button 1 on the BILRESA by the tree: single press toggles it, double press turns it on for an hour; also ends that hour |
 | `timer.christmas_tree` | `packages/christmas_tree.yaml` | The hour from a double press; the schedule leaves the tree alone while it runs, and takes it back when it ends |
 | `sensor.christmas_tree_status` | `packages/christmas_tree.yaml` | The tree in one line ("On until 02:00", "Off by hand · schedule resumes 05:00"); `mode` attribute: timer, schedule, manual, schedule_off, offline |
+| `binary_sensor.christmas_tree_lights_off` | `packages/christmas_tree.yaml` | Plug on but under 1.5 W for 5 minutes: the lights' own controller is off. `detail` is the warning's text |
 | `schedule.heating` | `packages/heating.yaml` | Heating blocks. While a block is on, its `target` attribute is the bedroom's target |
 | `sensor.heating_status` | `packages/heating.yaml` | One line for the dashboard: what is in charge and until when, e.g. "Bedroom at 20.5 °C until 22:00" |
 | `sensor.heating_desired_target` | `packages/heating.yaml` | The manual target during a hold, else the current block's target, or the setback outside blocks |

@@ -211,6 +211,12 @@ steam:
   on_above: 5
   note: Gaming and media centre, on the GRILLPLATS plug.
 
+# Other warnings on Home: each shows while its entity is on, with the
+# entity's `detail` attribute as the reason.
+attention:
+  - name: Christmas tree
+    entity: binary_sensor.christmas_tree_lights_off
+
 # The bedroom air purifier, on a GRILLPLATS plug (packages/bedroom_purifier.yaml).
 # Home has its controls: a timer (`minutes`), on until stopped, off, and the
 # night automation's own switch as "Auto at night". The scripts do the work,

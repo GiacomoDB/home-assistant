@@ -34,7 +34,8 @@ Entity IDs are in [ENTITIES.md](ENTITIES.md); the custom cards in
   tiles for 30 min / 1 hour / 2 hours, On (no timer) and Off.
 - **Christmas tree**: a tile that switches it, what it's doing ("On until
   02:00", "Off by hand · schedule resumes 05:00"), the Schedule switch, its
-  watts and 30 days of kWh (`packages/christmas_tree.yaml`).
+  watts and 30 days of kWh (`packages/christmas_tree.yaml`), with a warning
+  while the plug is on but the tree is dark.
 
 **Fountain**: the fountain stat card and today-vs-yesterday chart, 30 days of
 water drunk and drinking sessions, then **Litter Box**: today's visits, the
@@ -114,7 +115,10 @@ the integration leaves disabled until it's enabled under the device). The
 speeds are the house's traffic, not the line's top speed. The line down, or the
 router not answering for 5 minutes, shows in the alerts on all three
 dashboards; the tablet reads it from `internet_entity`. So does the bedroom
-purifier on but not running, or its filter due (`purifier.attention_entity`).
+purifier on but not running, or its filter due (`purifier.attention_entity`),
+and anything under `attention:` (in `house.yaml` and `tablet.yaml`): a binary
+sensor shown while it's on, with its `detail` attribute as the reason. The
+Christmas tree being dark is the first.
 
 The **Mesh** page reads HA's Matter diagnostics for every Thread device (the
 same JSON as *Download diagnostics*), so it needs an **admin** login; anyone

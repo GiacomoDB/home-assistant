@@ -708,6 +708,14 @@ class LaptopDashboardCard extends HTMLElement {
     if (purifier?.state === 'on') {
       issues.push(`<strong class="alert-text">purifier: ${esc(String(purifier.attributes.detail || 'needs a look').trim().toLowerCase())}</strong>`);
     }
+    // `attention` in house.yaml: any other binary sensor that's on when
+    // something needs a look, with the reason in its `detail`.
+    for (const a of c.attention || []) {
+      const st = this._state(a.entity);
+      if (st?.state === 'on') {
+        issues.push(`<strong class="alert-text">${esc(a.name.toLowerCase())}: ${esc(String(st.attributes.detail || 'needs a look').trim().toLowerCase())}</strong>`);
+      }
+    }
     return issues.length ? `All fine, except ${issues.join(' and ')}` : 'All fine';
   }
 

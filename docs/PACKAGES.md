@@ -145,7 +145,10 @@ tree comes down. `sensor.christmas_tree_status` says it in one line; changing
 the times means changing the blocks and the `edges` list in that sensor.
 
 The tree's own lights must be left on at their controller, so they light when
-the plug restores power.
+the plug restores power. If the plug is on but the tree draws under 1.5 W for
+5 minutes (lit, it draws about 3.3 W), `binary_sensor.christmas_tree_lights_off`
+turns on: it shows in every dashboard's warnings and sends an alert, pushed
+07:00–23:00, at most every 12 hours.
 
 ## Thread flight recorder — `thread_log.yaml`
 

@@ -31,6 +31,17 @@
 #
 # Button 2 and the long press are free.
 #
+# ARE THE LIGHTS ACTUALLY ON?
+# The plug can be on with the tree dark: the lights' own controller switched
+# off, or their lead unplugged. Lit, the tree drew a steady 3.3 W on its first
+# evening (2026-12-06). binary_sensor.christmas_tree_lights_off is on when the
+# plug is on and draws under 1.5 W for 5 minutes (LIT_W, here and in the alert
+# text). It shows in every dashboard's warnings, and pushes an alert
+# 07:00-23:00, at most every 12 hours, through script.bedroom_air_notify
+# (packages/bedroom_air.yaml), the house's one alert script despite its name.
+# If the controller's standby draw turns out to be above 1.5 W, or a flashing
+# mode dips below it, move LIT_W.
+#
 # CHANGING THE TIMES
 # Edit the blocks below, and the same edges in the status sensor's EDGES.
 #
@@ -101,6 +112,23 @@ template:
             {% elif not is_state('automation.christmas_tree_schedule', 'on') %}schedule_off
             {% elif plug == states('schedule.christmas_tree') %}schedule
             {% else %}manual{% endif %}
+
+  - binary_sensor:
+      # Plug on, tree dark. LIT_W is the 1.5.
+      - name: Christmas tree lights off
+        unique_id: christmas_tree_lights_off
+        icon: mdi:pine-tree-variant-outline
+        device_class: problem
+        delay_on:
+          minutes: 5
+        state: >-
+          {{ is_state('switch.living_room_grillplats_tree', 'on')
+             and states('sensor.living_room_grillplats_tree_power') | is_number
+             and states('sensor.living_room_grillplats_tree_power') | float < 1.5 }}
+        attributes:
+          # What the dashboards' warnings show.
+          detail: >-
+            On but dark ({{ states('sensor.living_room_grillplats_tree_power') }} W): switch the lights' own controller on
 
 automation:
   # The alias gives the entity automation.christmas_tree_schedule, which the
@@ -224,3 +252,33 @@ automation:
               - action: timer.cancel
                 target:
                   entity_id: timer.christmas_tree
+
+  - id: christmas_tree_lights_off_alert
+    alias: "Christmas tree: on but dark"
+    description: >-
+      Alerts when the tree's plug is on but it draws under 1.5 W, so the
+      lights' own controller is off. Pushed 07:00-23:00, at most every 12 h.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.christmas_tree_lights_off
+        to: "on"
+    conditions:
+      - condition: time
+        after: "07:00:00"
+        before: "23:00:00"
+      - condition: template
+        value_template: >-
+          {% set last = this.attributes.get('last_triggered') %}
+          {{ last is none or (now() - last).total_seconds() > 43200 }}
+    actions:
+      - action: script.bedroom_air_notify
+        data:
+          title: Christmas tree is dark
+          message: >-
+            Its plug is on but it's drawing
+            {{ states('sensor.living_room_grillplats_tree_power') }} W. Switch
+            the lights' own controller on and leave it on, so the plug can
+            light them.
+          tag: christmas-tree
+          ntfy_tags: christmas_tree
